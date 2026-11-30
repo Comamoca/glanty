@@ -37,8 +37,8 @@ Chat Completions と上下ではなく並列で、片方だけを使う利用者
 cd packages/glanty_agent
 export OPENAI_API_KEY=...
 export OPENAI_API_BASE=https://opencode.ai/zen/go/v1
-# .json は Character Card V2 として読まれる（examples/shinozawa-hiro.card.json）
-export GLANTY_SYSTEM_PROMPT_FILE=$PWD/../../examples/shinozawa-hiro.card.json
+# 任意。.json は Character Card V2 として読まれる
+export GLANTY_SYSTEM_PROMPT_FILE=/path/to/card.json
 gleam run                                      # 対話エージェント
 gleam run -- "1 から 10 まで足して"            # 一度だけ実行
 
@@ -156,7 +156,7 @@ Node に同期 HTTP は無いので、同期 driver は worker thread で `fetch
 「次に何をしてほしいか」を `Want` として返し、driver がそれを実行して結果を戻す。
 
 ```
-runtime.begin / model_returned / tool_returned   ← 判断（1 本だけ）
+runtime.begin / model_returned / calls_returned  ← 判断（1 本だけ）
       ↑                              ↓
 同期 driver             promise driver          OTP driver
  httpc / worker+fetch      fetch                プロセスごと + deadline
@@ -165,13 +165,6 @@ runtime.begin / model_returned / tool_returned   ← 判断（1 本だけ）
 停止条件と失敗の切り分けは driver によらない。
 JavaScript で `fetch` が使えるのは driver を差し替えているからで、
 ループを二重に持っているわけではない。
-
-## ドキュメント
-
-- [docs/agent-loop-v1.org](docs/agent-loop-v1.org) — ループの設計判断の記録
-- [docs/tea-core-design.org](docs/tea-core-design.org) — TEA / Effect 版の設計案
-- [docs/agent-loop-gaps.org](docs/agent-loop-gaps.org) — ループの不足点の調査記録
-- [docs/mcp-client-design.org](docs/mcp-client-design.org) — MCP クライアントの実装方針
 
 ## Development
 

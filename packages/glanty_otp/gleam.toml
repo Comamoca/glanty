@@ -1,0 +1,27 @@
+name = "glanty_otp"
+version = "1.0.0"
+description = "An OTP driver that runs the glanty loop in a process per request"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_otp" }
+
+# Erlang-only process driver and generic background tasks. Declaring the
+# target here means no definition needs a `@target` annotation.
+target = "erlang"
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_erlang = ">= 1.0.0 and < 2.0.0"
+glanty = { path = "../glanty" }
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"

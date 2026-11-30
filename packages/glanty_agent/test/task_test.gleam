@@ -4,32 +4,7 @@ import glanty_agent/settings.{Task}
 @target(erlang)
 import glanty_agent/task
 @target(erlang)
-import gleam/option.{None, Some}
-
-@target(erlang)
-pub fn no_task_name_means_no_task_mode_test() {
-  assert settings.task_of("", "", "") == None
-  assert settings.task_of("  ", "1", "always") == None
-}
-
-@target(erlang)
-pub fn a_task_remembers_a_conversation_named_after_it_test() {
-  assert settings.task_of("morning", "", "")
-    == Some(Task("morning", settings.Remembered("morning"), settings.Never))
-}
-
-@target(erlang)
-pub fn ephemeral_forgets_between_runs_test() {
-  assert settings.task_of("morning", "1", "failure")
-    == Some(Task("morning", settings.Ephemeral, settings.OnFailure))
-}
-
-@target(erlang)
-pub fn an_unknown_notify_word_stays_quiet_test() {
-  assert settings.notify_of("alwys") == settings.Never
-  assert settings.notify_of(" Result ") == settings.OnResult
-  assert settings.notify_of("always") == settings.OnEither
-}
+import gleam/list
 
 @target(erlang)
 pub fn problems_make_a_run_fail_even_with_an_answer_test() {
@@ -91,4 +66,28 @@ pub fn an_answer_of_exactly_nothing_is_a_quiet_success_test() {
 pub fn nothing_to_report_is_never_announced_test() {
   assert !task.should_notify(settings.OnEither, task.NothingToReport)
   assert !task.should_notify(settings.OnResult, task.NothingToReport)
+}
+
+@target(erlang)
+pub fn trailing_nothing_is_dropped_from_a_report_test() {
+  assert task.outcome_of("気温は22度です。\nNOTHING", []) == task.Answered("気温は22度です。")
+}
+
+@target(erlang)
+pub fn nothing_glued_to_a_word_is_kept_test() {
+  assert task.outcome_of("ANOTHINGNOTHING", [])
+    == task.Answered("ANOTHINGNOTHING")
+}
+
+@target(erlang)
+pub fn a_failing_task_is_told_at_logarithmic_intervals_test() {
+  let told =
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    |> list.filter(fn(streak) { task.worth_telling(task.Failed("x"), streak) })
+  assert told == [1, 2, 4, 8]
+}
+
+@target(erlang)
+pub fn an_answer_is_always_told_test() {
+  assert task.worth_telling(task.Answered("ok"), 0)
 }

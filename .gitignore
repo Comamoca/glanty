@@ -1,0 +1,18 @@
+*.beam
+*.ez
+packages/*/build
+erl_crash.dump
+
+# 会話履歴とツールの一時ファイル。ユーザーの発言やツールが読んだ内容を含む
+.glanty/
+
+# ローカル環境と生成物
+.direnv/
+result
+result-*
+.omo/
+.archify/
+
+# 公開しない資料 (ローカルにだけ置く)
+docs/
+examples/

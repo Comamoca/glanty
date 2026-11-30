@@ -1,0 +1,54 @@
+name: test
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+
+jobs:
+  # Packages that support both targets.
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: ["packages/glanty", "packages/glanty_value", "packages/glanty_mcp", "packages/glanty_llm", "packages/glanty_agent"]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29"
+          gleam-version: "1.18.1"
+          rebar3-version: "3"
+          # elixir-version: "1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: gleam deps download
+      - run: gleam test --target erlang
+      - run: gleam test --target javascript
+      - run: gleam format --check src test
+
+  # Packages that declare target = "erlang" in gleam.toml.
+  test-erlang-only:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: ["packages/glanty_otp"]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29"
+          gleam-version: "1.18.1"
+          rebar3-version: "3"
+      - run: gleam deps download
+      - run: gleam test
+      - run: gleam format --check src test
