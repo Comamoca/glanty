@@ -1,0 +1,25 @@
+name = "glanty_value"
+version = "1.0.0"
+description = "A JSON value tree shared by the glanty protocol adapters"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_value" }
+
+# A JSON value tree. Shared by every protocol adapter that has to carry a JSON
+# Schema as the string `glanty/core` keeps it.
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_json = ">= 3.0.0 and < 4.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"

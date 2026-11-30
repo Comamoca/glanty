@@ -16,12 +16,13 @@
 
 import argv
 import envoy
-@target(erlang)
 import glanty/core
 import glanty/runtime
 import glanty_llm.{type HttpRequest, type HttpResponse}
 @target(erlang)
 import glanty_llm/stream
+import gleam/int
+import gleam/io
 import gleam/result
 
 /// Send a request and wait for the response.
@@ -78,14 +79,95 @@ fn send_raw(
 /// read the answer. Every failure becomes the string the loop reports as a model
 /// failure.
 pub fn model(endpoint: glanty_llm.Endpoint) -> runtime.Model {
-  fn(history, declared) {
-    use request <- result.try(
-      glanty_llm.request(endpoint, history, declared)
-      |> result.map_error(glanty_llm.error_to_string),
-    )
-    use response <- result.try(send(request))
-    glanty_llm.response(response)
-    |> result.map_error(glanty_llm.error_to_string)
+  model_chain(endpoint, [])
+}
+
+/// `model` over `primary`, falling back to each of `backups` in order.
+///
+/// A backup is tried only when the endpoint before it is unavailable, in the
+/// sense of `glanty_llm.falls_back`: unreachable, rate or usage limited, or
+/// failing on its side. A request the provider rejected as such is not retried
+/// elsewhere. When every endpoint fails, the error names all of them.
+pub fn model_chain(
+  primary: glanty_llm.Endpoint,
+  backups: List(glanty_llm.Endpoint),
+) -> runtime.Model {
+  fn(history, declared) { call_through(primary, backups, history, declared) }
+}
+
+fn call_through(
+  endpoint: glanty_llm.Endpoint,
+  backups: List(glanty_llm.Endpoint),
+  history: List(core.Message),
+  declared: List(core.ToolDefinition),
+) -> Result(core.ModelOutput, String) {
+  use request <- result.try(
+    glanty_llm.request(endpoint, history, declared)
+    |> result.map_error(glanty_llm.error_to_string),
+  )
+  let #(status, body) = case send(request) {
+    Ok(response) -> #(response.status, response.body)
+    Error(reason) -> #(0, reason)
+  }
+  case glanty_llm.falls_back(status), backups {
+    True, [backup, ..rest] -> {
+      announce_fallback(endpoint, backup, status, body)
+      call_through(backup, rest, history, declared)
+      |> prefix_failure(endpoint, status, body)
+    }
+    _, _ ->
+      case status {
+        0 -> Error(body)
+        _ ->
+          glanty_llm.response(glanty_llm.HttpResponse(status, body))
+          |> result.map_error(glanty_llm.error_to_string)
+      }
+  }
+}
+
+/// Say on stderr that a call moved to a backup, so the journal shows which
+/// provider answered.
+fn announce_fallback(
+  from: glanty_llm.Endpoint,
+  to: glanty_llm.Endpoint,
+  status: Int,
+  body: String,
+) -> Nil {
+  io.println_error(
+    "model fallback: "
+    <> from.base_url
+    <> " ("
+    <> from.model
+    <> ") "
+    <> unavailable(status, body)
+    <> " -> "
+    <> to.base_url
+    <> " ("
+    <> to.model
+    <> ")",
+  )
+}
+
+/// When the backups failed too, keep why the earlier endpoint was skipped.
+fn prefix_failure(
+  answer: Result(core.ModelOutput, String),
+  endpoint: glanty_llm.Endpoint,
+  status: Int,
+  body: String,
+) -> Result(core.ModelOutput, String) {
+  result.map_error(answer, fn(reason) {
+    endpoint.base_url <> ": " <> unavailable(status, body) <> "; " <> reason
+  })
+}
+
+fn unavailable(status: Int, body: String) -> String {
+  case status {
+    0 -> body
+    _ ->
+      case glanty_llm.response(glanty_llm.HttpResponse(status, body)) {
+        Error(error) -> glanty_llm.error_to_string(error)
+        Ok(_) -> "http " <> int.to_string(status)
+      }
   }
 }
 
@@ -97,31 +179,65 @@ pub fn model_stream(
   on_delta: fn(String, Bool) -> Nil,
   on_end: fn(Bool) -> Nil,
 ) -> runtime.Model {
+  model_stream_chain(endpoint, [], on_delta, on_end)
+}
+
+@target(erlang)
+/// `model_stream` over `primary`, then each of `backups` in turn, the way
+/// `model_chain` does it. A backup is only tried while nothing has been shown,
+/// so the reader never sees two answers run together.
+pub fn model_stream_chain(
+  primary: glanty_llm.Endpoint,
+  backups: List(glanty_llm.Endpoint),
+  on_delta: fn(String, Bool) -> Nil,
+  on_end: fn(Bool) -> Nil,
+) -> runtime.Model {
   fn(history, declared) {
-    use request <- result.try(
-      glanty_llm.stream_request(endpoint, history, declared)
-      |> result.map_error(glanty_llm.error_to_string),
-    )
-    let #(status, body, state) =
-      send_stream_raw(
-        request.method,
-        request.url,
-        glanty_llm.header_lines(request),
-        request.body,
-        stream.new(),
-        fn(state, chunk) {
-          let #(next, pieces) = stream.feed(state, chunk)
-          deliver(pieces, state.content == "", on_delta)
-          next
-        },
-      )
-    let shown = state.content != ""
-    let answer = case status {
-      0 -> Error(body)
-      _ -> finish_body(status, body, state, on_delta)
-    }
+    let #(shown, answer) =
+      stream_through(primary, backups, history, declared, on_delta)
     on_end(shown || has_content(answer))
     answer
+  }
+}
+
+@target(erlang)
+fn stream_through(
+  endpoint: glanty_llm.Endpoint,
+  backups: List(glanty_llm.Endpoint),
+  history: List(core.Message),
+  declared: List(core.ToolDefinition),
+  on_delta: fn(String, Bool) -> Nil,
+) -> #(Bool, Result(core.ModelOutput, String)) {
+  case glanty_llm.stream_request(endpoint, history, declared) {
+    Error(error) -> #(False, Error(glanty_llm.error_to_string(error)))
+    Ok(request) -> {
+      let #(status, body, state) =
+        send_stream_raw(
+          request.method,
+          request.url,
+          glanty_llm.header_lines(request),
+          request.body,
+          stream.new(),
+          fn(state, chunk) {
+            let #(next, pieces) = stream.feed(state, chunk)
+            deliver(pieces, state.content == "", on_delta)
+            next
+          },
+        )
+      let shown = state.content != ""
+      case shown, glanty_llm.falls_back(status), backups {
+        False, True, [backup, ..rest] -> {
+          announce_fallback(endpoint, backup, status, body)
+          let #(shown, answer) =
+            stream_through(backup, rest, history, declared, on_delta)
+          #(shown, prefix_failure(answer, endpoint, status, body))
+        }
+        _, _, _ -> #(shown, case status {
+          0 -> Error(body)
+          _ -> finish_body(status, body, state, on_delta)
+        })
+      }
+    }
   }
 }
 

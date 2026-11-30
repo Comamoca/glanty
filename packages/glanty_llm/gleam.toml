@@ -1,0 +1,30 @@
+name = "glanty_llm"
+version = "1.0.0"
+description = "A sans-IO OpenAI-compatible Chat Completions client and its transports"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_llm" }
+
+# OpenAI 互換 Chat Completions の sans-IO クライアント。
+# HTTP は実行しない。transport は利用側が与える。
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_json = ">= 3.0.0 and < 4.0.0"
+glanty_value = { path = "../glanty_value" }
+gleam_javascript = ">= 1.0.0 and < 2.0.0"
+glanty = { path = "../glanty" }
+envoy = ">= 1.2.0 and < 2.0.0"
+argv = ">= 1.1.0 and < 2.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"

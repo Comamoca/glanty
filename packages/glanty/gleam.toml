@@ -1,0 +1,29 @@
+name = "glanty"
+version = "1.0.0"
+description = "An Elm Architecture-inspired agent loop core in pure Gleam"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty" }
+
+# Fill out these fields if you intend to generate HTML documentation or publish
+# your project to the Hex package manager.
+#
+# links = [{ title = "Website", href = "" }]
+#
+# For a full reference of all the available options, you can have a look at
+# https://gleam.run/writing-gleam/gleam-toml/.
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"

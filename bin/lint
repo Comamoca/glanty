@@ -1,0 +1,11 @@
+#!/bin/sh
+# Lint every Gleam package with glinter (a dev dependency of each package).
+# Extra arguments are passed to glinter. Exits non-zero if any package fails.
+root=$(cd "$(dirname "$0")/.." && pwd)
+status=0
+for dir in "$root"/packages/*/; do
+  [ -f "$dir/gleam.toml" ] || continue
+  echo "Linting $(basename "$dir")..."
+  (cd "$dir" && gleam run -m glinter -- "$@") || status=1
+done
+exit $status

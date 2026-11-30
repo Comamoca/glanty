@@ -1,0 +1,28 @@
+name = "glanty_connectors"
+version = "1.0.0"
+description = "Sans-IO connectors (GitHub, Google Calendar and Tasks) for glanty agents"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_connectors" }
+
+# Connectors to the outside world that an agent can watch on its own: GitHub,
+# Google Calendar and Tasks, Spotify, Nitter RSS, Nature Remo, Money Forward.
+# Every connector is sans-IO — it builds a request and reads the response — so
+# none of this belongs in the core, and all of it is tested without a network.
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_json = ">= 3.0.0 and < 4.0.0"
+glanty_llm = { path = "../glanty_llm" }
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"

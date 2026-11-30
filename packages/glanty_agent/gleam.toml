@@ -1,0 +1,39 @@
+name = "glanty_agent"
+version = "1.0.0"
+description = "A ready-to-run LLM agent built on glanty: CLI, REPL and Telegram bot"
+licences = ["MIT"]
+repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_agent" }
+
+# A runnable agent: the loop from glanty, the protocol from glanty_llm, and the
+# configuration, tools and entry point that turn them into a program.
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+glanty = { path = "../glanty" }
+glanty_llm = { path = "../glanty_llm" }
+glanty_value = { path = "../glanty_value" }
+glanty_mcp = { path = "../glanty_mcp" }
+glanty_connectors = { path = "../glanty_connectors" }
+glanty_otp = { path = "../glanty_otp" }
+storail = ">= 3.2.0 and < 4.0.0"
+gleam_json = ">= 3.1.0 and < 4.0.0"
+filepath = ">= 1.1.2 and < 2.0.0"
+simplifile = ">= 2.7.0 and < 3.0.0"
+gleam_erlang = ">= 1.3.0 and < 2.0.0"
+gleam_crypto = ">= 1.6.0 and < 2.0.0"
+gleam_otp = ">= 1.3.0 and < 2.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+glinter = ">= 2.19.2 and < 3.0.0"
+
+# glinter. These rules ask for API-shape changes across the whole package
+# (labelled parameters, custom error types) or flag cross-package exports and
+# deliberate inspect output, so they are off rather than answered with churn.
+[tools.glinter.rules]
+# Crash-on-failure is deliberate at process start-up and for invariants.
+assert_ok_pattern = "off"
+label_possible = "off"
+stringly_typed_error = "off"
+unused_exports = "off"
+string_inspect = "off"
