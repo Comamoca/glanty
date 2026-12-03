@@ -93,7 +93,7 @@ fn upcase_tool() -> runtime.Tool {
   runtime.Tool(
     definition: core.ToolDefinition(
       name: "upcase",
-      description: "text を大文字にして返す",
+      description: "Returns text in upper case",
       parameters: "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
     ),
     run: fn(arguments) {

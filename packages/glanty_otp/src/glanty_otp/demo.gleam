@@ -50,7 +50,7 @@ fn supervisor() -> runtime.Config {
       runtime.Agent(
         definition: core.AgentDefinition(
           "researcher",
-          "調べものを任せる",
+          "Delegate research",
           "{\"type\":\"object\",\"properties\":{\"task\":{\"type\":\"string\"}}}",
         ),
         // A child with a child of its own: delegation nests.
@@ -61,7 +61,7 @@ fn supervisor() -> runtime.Config {
             runtime.Agent(
               definition: core.AgentDefinition(
                 "counter",
-                "文字数を数える",
+                "Count characters",
                 "{\"type\":\"object\"}",
               ),
               config: runtime.solo(
@@ -77,7 +77,7 @@ fn supervisor() -> runtime.Config {
       runtime.Agent(
         definition: core.AgentDefinition(
           "scribe",
-          "書きものを任せる",
+          "Delegate writing",
           "{\"type\":\"object\"}",
         ),
         // This one is told to do something it has no tool for, so it gives up
@@ -100,13 +100,16 @@ fn supervisor_model(
   _declared: List(core.ToolDefinition),
 ) -> Result(core.ModelOutput, String) {
   case turns(history), list.last(history) {
-    0, _ -> Ok(asks("d1", "researcher", "{\"task\":\"どこで動いた?\"}"))
-    1, _ -> Ok(asks("d2", "scribe", "{\"task\":\"書いて\"}"))
+    0, _ -> Ok(asks("d1", "researcher", "{\"task\":\"Where did you run?\"}"))
+    1, _ -> Ok(asks("d2", "scribe", "{\"task\":\"Write it\"}"))
     _, Ok(core.ToolResultMessage(content:, failed:, ..)) ->
       Ok(
         says(case failed {
-          True -> "scribe は断った(" <> content <> ")ので researcher の報告だけ使う"
-          False -> "まとめ: " <> content
+          True ->
+            "scribe declined ("
+            <> content
+            <> "), so using only the researcher's report"
+          False -> "Summary: " <> content
         }),
       )
     _, _ -> Error("unexpected history")
@@ -137,7 +140,7 @@ fn counter_model(
 ) -> Result(core.ModelOutput, String) {
   case turns(history) {
     0 -> Ok(asks("c1", "where", "{}"))
-    _ -> Ok(says("counter も別プロセス " <> last_result(history)))
+    _ -> Ok(says("counter is a separate process too " <> last_result(history)))
   }
 }
 
@@ -156,7 +159,7 @@ fn where_tool() -> runtime.Tool {
   runtime.Tool(
     definition: core.ToolDefinition(
       name: "where",
-      description: "動いているプロセスを返す",
+      description: "Returns the process it runs in",
       parameters: "{\"type\":\"object\"}",
     ),
     run: fn(_arguments) { Ok(string.inspect(process.self())) },
@@ -178,7 +181,7 @@ fn outline(config: runtime.Config, depth: Int) -> List(String) {
       <> agent.definition.name
       <> " (tools: "
       <> case tools {
-        "" -> "なし"
+        "" -> "none"
         some -> some
       }
       <> ", max_turns: "

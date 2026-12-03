@@ -48,7 +48,7 @@ fn echo_tool() -> runtime.Tool {
   runtime.Tool(
     definition: core.ToolDefinition(
       name: "echo",
-      description: "引数をそのまま返す",
+      description: "Returns its arguments unchanged",
       parameters: "{\"type\":\"object\"}",
     ),
     run: fn(arguments) { Ok("EXECUTED " <> arguments) },
@@ -57,7 +57,7 @@ fn echo_tool() -> runtime.Tool {
 
 fn failing_tool(failure: core.ToolFailure) -> runtime.Tool {
   runtime.Tool(
-    definition: core.ToolDefinition("boom", "常に失敗する", "{}"),
+    definition: core.ToolDefinition("boom", "Always fails", "{}"),
     run: fn(_arguments) { Error(failure) },
   )
 }
@@ -88,7 +88,11 @@ fn tool_results(history: List(core.Message)) -> List(core.Message) {
 pub fn declares_tools_to_the_model_test() {
   assert runtime.definitions([echo_tool()])
     == [
-      core.ToolDefinition("echo", "引数をそのまま返す", "{\"type\":\"object\"}"),
+      core.ToolDefinition(
+        "echo",
+        "Returns its arguments unchanged",
+        "{\"type\":\"object\"}",
+      ),
     ]
 }
 
@@ -196,7 +200,7 @@ pub fn an_undeclared_tool_never_reaches_the_driver_test() {
 fn researcher_declaration() -> core.AgentDefinition {
   core.AgentDefinition(
     name: "researcher",
-    description: "調べものを任せる",
+    description: "Delegate research",
     parameters: "{\"type\":\"object\",\"properties\":{\"task\":{\"type\":\"string\"}}}",
   )
 }

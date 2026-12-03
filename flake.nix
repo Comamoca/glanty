@@ -36,8 +36,8 @@
       ];
       systems = import inputs.systems;
 
-      # ビルドは host で行い、orangepi5 には closure を配るだけ。
-      # hostname は ~/.ssh/config の Host 名として解決する。
+      # Build on the host and only ship the closure to orangepi5.
+      # hostname resolves as a Host entry in ~/.ssh/config.
       flake.deploy.nodes.orangepi5 = {
         hostname = "orangepi5-cf";
         sshUser = "coma";
@@ -49,8 +49,8 @@
         ];
         profiles.glanty = {
           user = "coma";
-          # profile を差し替えただけでは常駐中の glanty-telegram が古いバイナリのままなので、
-          # activate で再起動する (coma は sudo -n が通る)。
+          # Swapping the profile alone leaves the running glanty-telegram on the old binary,
+          # so restart it on activate (coma can run sudo -n).
           path = inputs.deploy-rs.lib.aarch64-linux.activate.custom self.packages.aarch64-linux.default "sudo -n systemctl restart glanty-telegram";
         };
       };
@@ -77,7 +77,7 @@
           monorepoSrc = pkgs.lib.cleanSourceWith {
             name = "packages";
             src = ./packages;
-            # test/ は dev 依存 (gleeunit) を要求し、build/ は不要
+            # test/ needs dev dependencies (gleeunit), and build/ is not needed
             filter =
               path: _type:
               !(builtins.elem (baseNameOf path) [
@@ -91,23 +91,23 @@
             version = "1.0.0";
             src = monorepoSrc;
             sourceRoot = "packages/glanty_agent";
-            # フィルタ済みの store 内の gleam.nix を読むことで、path 依存 (../glanty など) も
-            # フィルタ済みの src を指す
+            # Reading gleam.nix from the filtered store path makes path dependencies
+            # (../glanty etc.) point at the filtered src as well
             gleamNix = import "${monorepoSrc}/glanty_agent/gleam.nix";
-            # wrapper が使う erl を明示して、下の telegram wrapper と揃える
+            # Pin the erl the wrapper uses so it matches the telegram wrapper below
             erlang = pkgs.beamPackages.erlang;
             gleam = pkgs.gleam.bin.latest;
-            # Telegram フロントエンド。glanty-agent の wrapper は CLI の main 固定なので別に用意する。
-            # main が戻ったら (設定エラーなど) 非 0 で終わり、systemd に再起動/失敗を見せる。
-            # glanty_agent/bot は Telegram と、定期タスクを同じ VM で動かすタスクサーバーを起動する。
+            # Telegram frontend. The glanty-agent wrapper is fixed to the CLI main, so this gets its own.
+            # If main returns (config error etc.) it exits non-zero so systemd sees a restart/failure.
+            # glanty_agent/bot starts Telegram plus a task server that runs scheduled tasks in the same VM.
             #
-            # +MMmcs 0: 解放した大きなセグメント (履歴の読み込みで膨らんだヒープなど) を
-            # 再利用のために取っておかず、すぐ OS に返す。既定では 26MB の履歴を一度読むと
-            # 約 60MB が RSS に残り続けていた。常駐プロセスで mmap の回数が多少増えても困らない。
+            # +MMmcs 0: return freed large segments (e.g. heap grown while loading history) to the
+            # OS right away instead of caching them for reuse. By default, reading a 26MB history
+            # once left about 60MB stuck in RSS. A few extra mmaps don't matter for a resident process.
             #
-            # glanty-agent は、GLANTY_TASK が立っていてタスクサーバーのソケットがあれば、
-            # 実行をそこへ渡す (glanty-task-client.py)。渡せなかったとき (終了コード 75) と
-            # それ以外の起動は、従来どおり自分で VM を立てる (.glanty-agent-cold)。
+            # When GLANTY_TASK is set and the task server socket exists, glanty-agent hands the run
+            # over to it (glanty-task-client.py). If the handoff fails (exit code 75), or in any
+            # other case, it starts its own VM as before (.glanty-agent-cold).
             postInstall = ''
               makeWrapper ${pkgs.beamPackages.erlang}/bin/erl $out/bin/glanty-telegram --add-flags \
                 "+MMmcs 0 -pa $out/lib/*/ebin -noshell -eval \"application:ensure_all_started(glanty_agent), glanty_agent@bot:main(), halt(1).\""

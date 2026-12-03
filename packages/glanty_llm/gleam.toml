@@ -4,8 +4,8 @@ description = "A sans-IO OpenAI-compatible Chat Completions client and its trans
 licences = ["MIT"]
 repository = { type = "github", user = "Comamoca", repo = "glanty", path = "packages/glanty_llm" }
 
-# OpenAI 互換 Chat Completions の sans-IO クライアント。
-# HTTP は実行しない。transport は利用側が与える。
+# A sans-IO client for OpenAI-compatible Chat Completions.
+# It performs no HTTP itself; the caller supplies the transport.
 
 [dependencies]
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"

@@ -96,7 +96,7 @@ pub fn main() -> Nil {
         serve.run(
           options(agent, child),
           reporting_frontend(channel, sent, statuses),
-          ["報告して"],
+          ["report back"],
         )
         // Read once serving has returned: the turn runs in a process of its
         // own, and only then is it certainly finished.
@@ -189,7 +189,7 @@ fn options(agent: String, child: String) -> serve.Options {
       ),
     ),
     history: fn(_conversation) { in_memory() },
-    prompt: "あなたは " <> agent <> " です",
+    prompt: "You are " <> agent,
     max_failures: 1,
   )
 }
@@ -200,7 +200,7 @@ fn sub_agent(name: String) -> runtime.Agent {
   runtime.Agent(
     definition: core.AgentDefinition(
       name: name,
-      description: "下請け",
+      description: "subcontractor",
       parameters: "{\"type\":\"object\"}",
     ),
     config: runtime.solo(model: worker_model, tools: [], max_turns: 2),
@@ -220,7 +220,7 @@ fn manager_model(agent: String, child: String) -> runtime.Model {
         ))
       Ok(core.ToolResultMessage(content:, ..)) ->
         Ok(core.ModelOutput(
-          agent <> " は " <> child <> " に任せた → " <> content,
+          agent <> " delegated to " <> child <> " → " <> content,
           [],
           core.EndTurn,
         ))
@@ -243,7 +243,7 @@ fn worker_model(
 ) -> Result(core.ModelOutput, String) {
   process.sleep(work)
   Ok(core.ModelOutput(
-    "完了 (" <> string.inspect(process.self()) <> " で実行)",
+    "done (ran in " <> string.inspect(process.self()) <> ")",
     [],
     core.EndTurn,
   ))

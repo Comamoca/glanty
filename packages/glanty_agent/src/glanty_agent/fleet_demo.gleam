@@ -110,7 +110,7 @@ fn manager(name: String, child: String) -> glanty_otp.Config {
         runtime.Agent(
           definition: core.AgentDefinition(
             name: child,
-            description: "下請け",
+            description: "subcontractor",
             parameters: "{\"type\":\"object\"}",
           ),
           config: runtime.solo(model: worker_model, tools: [], max_turns: 2),

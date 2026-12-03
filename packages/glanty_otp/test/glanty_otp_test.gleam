@@ -210,7 +210,7 @@ pub fn awaiting_too_briefly_reports_the_timeout_test() {
 // level of the tree: a deadline, crash isolation, and cancellation.
 
 fn researcher() -> core.AgentDefinition {
-  core.AgentDefinition("researcher", "調べものを任せる", "{}")
+  core.AgentDefinition("researcher", "Delegate research", "{}")
 }
 
 fn delegates_to(child: glanty_otp.Config) -> glanty_otp.Config {

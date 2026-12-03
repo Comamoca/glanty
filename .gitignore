@@ -3,17 +3,17 @@
 packages/*/build
 erl_crash.dump
 
-# 会話履歴とツールの一時ファイル。ユーザーの発言やツールが読んだ内容を含む
+# Conversation history and tool scratch files. They contain user messages and whatever tools read
 .glanty/
 
-# ローカル環境と生成物
+# Local environment and build outputs
 .direnv/
 result
 result-*
 .omo/
 .archify/
 
-# 公開しない資料 (ローカルにだけ置く)
+# Private material (kept local only)
 docs/
 examples/
 .envrc.local
