@@ -8,8 +8,8 @@
 export OPENAI_API_KEY=...             # 必須
 export OPENAI_API_BASE=https://opencode.ai/zen/go/v1 # default
 export OPENAI_MODEL=opencode-go/deepseek-v4.1-flash # default
-export GLANTY_AGENT_NAME=hiro
-export GLANTY_SYSTEM_PROMPT_FILE_HIRO=~/Downloads/ChatGPTPrompt.txt
+export GLANTY_AGENT_NAME=my-agent
+export GLANTY_SYSTEM_PROMPT_FILE_MY_AGENT=./system_prompt.md
 
 gleam run                                   # 対話を開始
 gleam run -- "1 から 10 まで足して"         # 1 回だけ実行
@@ -59,7 +59,7 @@ identity ファイルは先頭に次のヘッダを置く。
 
 ```
 ---
-agent: hiro
+agent: my-agent
 ---
 ここからシステムプロンプト本文
 ```

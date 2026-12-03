@@ -47,13 +47,13 @@ pub fn a_named_agent_falls_through_to_its_own_file_test() {
   let assert Ok(found) =
     resolve(
       [
-        #("GLANTY_AGENT_NAME", "hiro"),
-        #("GLANTY_SYSTEM_PROMPT_FILE_HIRO", "/hiro.md"),
+        #("GLANTY_AGENT_NAME", "alice"),
+        #("GLANTY_SYSTEM_PROMPT_FILE_ALICE", "/alice.md"),
       ],
-      [#("/hiro.md", "from hiro's file")],
+      [#("/alice.md", "from alice's file")],
     )
-  assert found.prompt.text == "from hiro's file"
-  assert found.prompt.origin == File("/hiro.md")
+  assert found.prompt.text == "from alice's file"
+  assert found.prompt.origin == File("/alice.md")
 }
 
 pub fn the_name_is_uppercased_and_punctuation_becomes_underscores_test() {
@@ -73,10 +73,10 @@ pub fn a_named_agent_ignores_and_reports_the_unsuffixed_variables_test() {
   let assert Ok(found) =
     resolve(
       [
-        #("GLANTY_AGENT_NAME", "hiro"),
+        #("GLANTY_AGENT_NAME", "alice"),
         #("GLANTY_SYSTEM_PROMPT", "someone else"),
         #("GLANTY_SYSTEM_PROMPT_FILE", "/other.md"),
-        #("GLANTY_SYSTEM_PROMPT_HIRO", "mine"),
+        #("GLANTY_SYSTEM_PROMPT_ALICE", "mine"),
       ],
       [#("/other.md", "someone else's file")],
     )
@@ -92,13 +92,13 @@ pub fn a_named_agent_with_nothing_set_does_not_start_test() {
   let assert Error(reason) =
     resolve(
       [
-        #("GLANTY_AGENT_NAME", "hiro"),
+        #("GLANTY_AGENT_NAME", "alice"),
         #("GLANTY_SYSTEM_PROMPT", "someone else"),
       ],
       [],
     )
-  assert string.contains(reason, "GLANTY_SYSTEM_PROMPT_HIRO")
-  assert string.contains(reason, "GLANTY_SYSTEM_PROMPT_FILE_HIRO")
+  assert string.contains(reason, "GLANTY_SYSTEM_PROMPT_ALICE")
+  assert string.contains(reason, "GLANTY_SYSTEM_PROMPT_FILE_ALICE")
 }
 
 pub fn the_startup_line_names_source_digest_and_size_test() {
@@ -134,8 +134,8 @@ fn header(name: String, body: String) -> String {
 }
 
 pub fn the_file_path_is_built_from_the_lowercased_name_test() {
-  assert system_prompt.agent_file("/h", "Hiro_Bot-2")
-    == Ok("/h/agents/hiro_bot-2/system_prompt.md")
+  assert system_prompt.agent_file("/h", "Alice_Bot-2")
+    == Ok("/h/agents/alice_bot-2/system_prompt.md")
 }
 
 pub fn unsafe_names_are_rejected_test() {
@@ -156,68 +156,74 @@ pub fn dash_and_underscore_names_stay_distinct_test() {
 pub fn a_matching_header_is_stripped_from_the_prompt_test() {
   let assert Ok(found) =
     resolve_in(
-      [#("GLANTY_AGENT_NAME", "Hiro")],
-      [#("/h/agents/hiro/system_prompt.md", header("hiro", "\nI am hiro."))],
+      [#("GLANTY_AGENT_NAME", "Alice")],
+      [#("/h/agents/alice/system_prompt.md", header("alice", "\nI am alice."))],
       None,
     )
-  assert found.prompt.text == "I am hiro."
-  assert found.prompt.origin == AgentFile("/h/agents/hiro/system_prompt.md")
-  assert found.prompt.bytes == 10
+  assert found.prompt.text == "I am alice."
+  assert found.prompt.origin == AgentFile("/h/agents/alice/system_prompt.md")
+  assert found.prompt.bytes == 11
   assert found.prompt
-    == system_prompt.resolved("I am hiro.", found.prompt.origin)
+    == system_prompt.resolved("I am alice.", found.prompt.origin)
 }
 
 pub fn a_file_without_a_header_fails_test() {
   let assert Error(reason) =
     resolve_in(
       [],
-      [#("/h/agents/hiro/system_prompt.md", "just a prompt")],
-      Some("hiro"),
+      [#("/h/agents/alice/system_prompt.md", "just a prompt")],
+      Some("alice"),
     )
   assert string.contains(reason, "no header")
-  assert string.contains(reason, "/h/agents/hiro/system_prompt.md")
+  assert string.contains(reason, "/h/agents/alice/system_prompt.md")
 }
 
 pub fn a_derived_name_without_a_file_uses_the_builtin_and_says_so_test() {
-  let assert Ok(found) = resolve_in([], [], Some("hiro"))
+  let assert Ok(found) = resolve_in([], [], Some("alice"))
   assert found.prompt.text == "built-in"
   assert found.prompt.origin
-    == BuiltinNoAgentFile("/h/agents/hiro/system_prompt.md")
+    == BuiltinNoAgentFile("/h/agents/alice/system_prompt.md")
   assert string.starts_with(
     system_prompt.describe(found.prompt),
-    "system prompt: source=builtin (no agent file at /h/agents/hiro/system_prompt.md) sha256=",
+    "system prompt: source=builtin (no agent file at /h/agents/alice/system_prompt.md) sha256=",
   )
 }
 
 pub fn a_configured_name_without_a_file_does_not_start_test() {
   let assert Error(reason) =
-    resolve_in([#("GLANTY_AGENT_NAME", "hiro")], [], Some("hiro"))
-  assert string.contains(reason, "/h/agents/hiro/system_prompt.md")
+    resolve_in([#("GLANTY_AGENT_NAME", "alice")], [], Some("alice"))
+  assert string.contains(reason, "/h/agents/alice/system_prompt.md")
   assert string.contains(reason, "refusing")
 }
 
 pub fn explicit_variables_beat_the_agent_file_test() {
-  let contents = [#("/h/agents/hiro/system_prompt.md", header("hiro", "file"))]
+  let contents = [
+    #("/h/agents/alice/system_prompt.md", header("alice", "file")),
+  ]
   let assert Ok(text) =
-    resolve_in([#("GLANTY_SYSTEM_PROMPT_HIRO", "env")], contents, Some("hiro"))
+    resolve_in(
+      [#("GLANTY_SYSTEM_PROMPT_ALICE", "env")],
+      contents,
+      Some("alice"),
+    )
   assert text.prompt.text == "env"
   let assert Ok(path) =
     resolve_in(
-      [#("GLANTY_SYSTEM_PROMPT_FILE_HIRO", "/x.md")],
+      [#("GLANTY_SYSTEM_PROMPT_FILE_ALICE", "/x.md")],
       [#("/x.md", "from x"), ..contents],
-      Some("hiro"),
+      Some("alice"),
     )
   assert path.prompt.text == "from x"
 }
 
 pub fn two_agents_on_one_history_directory_load_only_their_own_file_test() {
   let contents = [
-    #("/h/agents/hiro/system_prompt.md", header("hiro", "hiro's")),
+    #("/h/agents/alice/system_prompt.md", header("alice", "alice's")),
     #("/h/agents/yuki/system_prompt.md", header("yuki", "yuki's")),
   ]
-  let assert Ok(hiro) = resolve_in([], contents, Some("hiro"))
+  let assert Ok(alice) = resolve_in([], contents, Some("alice"))
   let assert Ok(yuki) = resolve_in([], contents, Some("yuki"))
-  assert hiro.prompt.text == "hiro's"
+  assert alice.prompt.text == "alice's"
   assert yuki.prompt.text == "yuki's"
   let assert Ok(other) = resolve_in([], contents, Some("kei"))
   assert other.prompt.text == "built-in"

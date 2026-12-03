@@ -16,3 +16,4 @@ result-*
 # 公開しない資料 (ローカルにだけ置く)
 docs/
 examples/
+.envrc.local
