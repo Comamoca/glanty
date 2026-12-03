@@ -1,190 +1,127 @@
+<div align="center">
+
+![Last commit](https://img.shields.io/github/last-commit/Comamoca/glanty?style=flat-square)
+![Repository Stars](https://img.shields.io/github/stars/Comamoca/glanty?style=flat-square)
+![Issues](https://img.shields.io/github/issues/Comamoca/glanty?style=flat-square)
+![Open Issues](https://img.shields.io/github/issues-raw/Comamoca/glanty?style=flat-square)
+![Bug Issues](https://img.shields.io/github/issues/Comamoca/glanty/bug?style=flat-square)
+
+<img src="https://emoji2svg.comamoca.dev/api/🦊" alt="eyecatch" height="100">
+
 # glanty
 
-[Lustre](https://github.com/lustre-labs/lustre) にインスパイアされた AI Agent Framework。
-Erlang と JavaScript の両ターゲットで動く。
+AI Agent framework build on Gleam
 
-## パッケージ
+</div>
 
-```
-packages/glanty        ループと公開データ型。依存は gleam_stdlib だけ
-packages/glanty_value  JSON 値の木。core が持つ文字列のスキーマを実際のプロトコルへ載せる
-packages/glanty_llm    OpenAI 互換 Chat Completions の sans-IO クライアントと transport
-packages/glanty_mcp    MCP ツールの sans-IO クライアント。tools のみ
-packages/glanty_agent  実際に動くエージェント（glanty_agent.main / gleam run）
-packages/glanty_otp    Erlang 向け driver。リクエストごとにプロセスを立てる
-```
-
-依存は一方向。
-
-```
-glanty_agent ──→ glanty_llm   ──→ glanty
-             ├─→ glanty_mcp   ──→ glanty
-             ├─→ glanty_value ──→ (gleam_json のみ)
-             └─→ glanty_otp   ──→ glanty
-```
-
-`glanty` に HTTP も JSON も入らないのはこの向きのおかげで、
-`gleam add glanty` が引き込むものは `gleam_stdlib` だけに保たれている。
-`glanty_value` も `glanty` を知らない。JSON の木はプロトコルが変われば
-もう一度要るので、Chat Completions 側の持ち物にしていない。
-
-`glanty_mcp` が `glanty_llm` の下に来ないのも同じ理由である。MCP は
-Chat Completions と上下ではなく並列で、片方だけを使う利用者がいる。
-
-## すぐ動かす
+## 🚀 How to use
 
 ```sh
 cd packages/glanty_agent
 export OPENAI_API_KEY=...
-export OPENAI_API_BASE=https://opencode.ai/zen/go/v1
-# 任意。.json は Character Card V2 として読まれる
-export GLANTY_SYSTEM_PROMPT_FILE=/path/to/card.json
-gleam run                                      # 対話エージェント
-gleam run -- "1 から 10 まで足して"            # 一度だけ実行
-
-# 同じエージェントを JavaScript ターゲットで。モデル呼び出しは fetch になる
+export OPENAI_API_BASE=https://opencode.ai/zen/go/v1   # default
+gleam run                                      # interactive agent
+gleam run -- "Add the numbers from 1 to 10"    # run once
 gleam run --target javascript -- "same question"
 ```
 
-対話履歴は `.glanty/` に保存され、次回起動時に復元される。`/new` で会話を初期化し、
-`/exit` で終了する。`list_files`・`read_file`・`write_file`・`run_shell` ツールを備え、
-既定モデルは `opencode-go/deepseek-v4.1-flash`。ファイル操作は相対パスで行い、
-シェルは起動ユーザーの権限で実行される。
+- Conversation history is saved under `.glanty/` and restored on the next start. `/new` resets it, `/help` lists commands, `/exit` quits
+- Built-in tools are `list_files`, `read_file`, `write_file` and `run_shell`. Shell commands run with the permissions of the user who started the agent
+- The default model is `opencode-go/deepseek-v4.1-flash`. `GLANTY_PROVIDERS_CONFIG` lets you list fallback providers
+- Put a `.glanty/mcp.json` (same format as Claude Desktop / Claude Code) in place and the MCP servers' tools are added as `mcp__<server>__<tool>`
+- To run as a Telegram bot, set `GLANTY_TELEGRAM_TOKEN` and `GLANTY_TELEGRAM_ALLOWED_USERS` (required) and run `gleam run -m glanty_agent/frontend/telegram`
+- With `GLANTY_TASK=<name>` the agent runs unattended in task mode and reports success through its exit code. Results can be sent to Telegram
 
-モデルに繋がない実行例（モックモデル、ネットワーク不要）は `packages/glanty` にある。
+An example that needs no model (a mock model, no network) lives in `packages/glanty`.
 
 ```sh
 cd packages/glanty && gleam run
 ```
 
-## MCP サーバのツールを使う
+See [packages/glanty_agent/README.md](packages/glanty_agent/README.md) for the full list of environment variables and features.
 
-`.glanty/mcp.json` を置くと、MCP サーバのツールが組み込みツールと並んで
-モデルに渡る。形式は Claude Desktop / Claude Code 互換なので、既にある設定を
-そのまま使える。
+## ⬇️  Install
 
-```json
+No binaries are distributed. Build from source.
+
+With Nix, build from the flake. This installs `glanty-agent` (the CLI) and `glanty-telegram` (the Telegram bot together with the scheduled-task server).
+
+```sh
+nix build github:Comamoca/glanty
+./result/bin/glanty-agent
+```
+
+On NixOS, `nixosModules.glanty-tasks` declares scheduled tasks as a service and a timer each.
+
+```nix
 {
-  "mcpServers": {
-    "fs":     { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },
-    "github": { "url": "https://example.com/mcp/", "headers": { "Authorization": "Bearer ..." } }
-  }
+  imports = [ glanty.nixosModules.glanty-tasks ];
+  services.glanty.tasks.morning-brief = {
+    at = "08:00";
+    prompt = "Check today's schedule and deadlines and summarize them briefly";
+  };
 }
 ```
 
-設定ファイルが無ければ MCP は無効。パスは `GLANTY_MCP_CONFIG` で差し替えられる。
+Without Nix, install Gleam, Erlang/OTP and Node.js, then run `gleam run` in `packages/glanty_agent`.
 
-モデルに見えるツール名は `mcp__<server>__<tool>` に前置される。サーバは自由に
-名前を付けるので、組み込みの `read_file` と衝突しうるためである。
-
-**サーバが落ちていてもエージェントは起動する。** 到達できなかったサーバは
-警告 1 行を出してそのツールだけ外れる。ツール呼び出しの失敗（サーバ断、
-タイムアウト、JSON-RPC エラー）はすべてモデルに戻るだけで、ループは止まらない。
-`core.Stop` にコンストラクタは増えていない。
-
-stdio サーバは Erlang ターゲットのみ。JavaScript では `url` を使う
-（理由は [packages/glanty_mcp](packages/glanty_mcp/README.md) にある）。
-
-## 入出力は型で差し替えられる
-
-エージェントの入出力は `glanty_agent/frontend` の型の裏にある。CLI もその実装の一つで、
-Telegram bot は別の実装として同じループを動かす。driver は `glanty_agent/serve` 1 本で、
-フロントエンドごとに分岐するのは応答の届け方だけである。
-
-ストリーム出力するかどうかは `Reply` のコンストラクタで分かれる。
-
-| コンストラクタ | 応答の受け取り方 | 処理中の伝え方 |
-| --- | --- | --- |
-| `Streamed` | `open` / `delta` / `close` で、文字が届くたびに出す | ストリームそれ自体が進捗を表す |
-| `Whole` | 完成した 1 通を `send` で受け取る | `status` に `Thinking` / `Working(tool)` / `Settled` が届く |
-
-一般的なメッセージングアプリはストリーム出力ができないため、`Whole` は代わりに `status`
-を受け取る。Telegram の実装はこれを `sendChatAction` の「入力中…」に割り当て、モデル
-呼び出しとツール実行のたびに送り直す。この表示は数秒で切れるので、1 ターンに 1 回では
-足りない。`Whole` は 1 通あたりの文字数上限も `limit` として持ち、driver が長い答えを
-その幅に分割する。
-
-型が分かれているので、`Streamed` に答えを二度送ったり、`Whole` に進捗を伝え忘れたりする
-コードは書けない。フロントエンドを足すときに実装するのは `receive`・`reply`・`notify` の
-3 つで、`receive` は入力の取得ごとに状態（long poll の offset など）を持ち回れる。
-
-## Telegram bot として動かす
+## ⛏️   Development
 
 ```sh
-cd packages/glanty_agent
-export OPENAI_API_KEY=...
-export GLANTY_TELEGRAM_TOKEN=123456:AA...        # BotFather から
-export GLANTY_TELEGRAM_ALLOWED_USERS=11111111    # 許可する Telegram user id
-gleam run -m glanty_agent/frontend/telegram
-```
+# The flake's dev shell provides the Erlang / Node / Gleam toolchain
+nix develop            # entered automatically via .envrc if you use direnv
 
-`GLANTY_TELEGRAM_ALLOWED_USERS` は必須である。このエージェントは起動ユーザーの権限で
-`run_shell` を実行でき、bot の username は推測できるので、許可リストなしで公開すると
-見つけた相手にシェルを渡すことになる。許可されていない相手の発言には応答せず、読み飛ばす。
-
-入力は webhook ではなく `getUpdates` の long poll で受ける。公開するポートがいらないので、
-手元の機械でそのまま動く。会話履歴は chat ごとに `.glanty/` の下へ分かれて保存され、
-`/new`・`/help`・`/continue` は CLI と同じに振る舞う。
-
-| 環境変数 | 既定 | 用途 |
-| --- | --- | --- |
-| `GLANTY_TELEGRAM_TOKEN` | （必須） | BotFather のトークン |
-| `GLANTY_TELEGRAM_ALLOWED_USERS` | （必須） | 許可する user id。カンマ区切り |
-| `GLANTY_TELEGRAM_POLL_SECONDS` | `25` | `getUpdates` を開いたままにする秒数 |
-| `GLANTY_TELEGRAM_API_BASE` | `https://api.telegram.org` | proxy や test 用の差し替え先 |
-
-リクエストの組み立てと応答の読み取りは純粋関数なので、トークンもネットワークもなしに
-テストできる。
-
-## driver は差し替えられる
-
-ループは 1 本のまま、実行の仕方だけを選べる。
-
-| driver | ターゲット | モデル呼び出し | 特徴 |
-| --- | --- | --- | --- |
-| `glanty/runtime.run` | 両方 | 同期（httpc / worker 上の fetch） | 一番小さい。呼び出し側はブロックする |
-| `glanty_llm/async.run` | JavaScript | `fetch` | promise で待つ |
-| `glanty_otp.start` | Erlang | プロセスごと | deadline、crash 分離、途中で止められる |
-
-Node に同期 HTTP は無いので、同期 driver は worker thread で `fetch` し、
-呼び出し側を `Atomics.wait` でブロックして共有メモリ経由で応答を受け取る。
-子プロセスを起こさないため、API キーや bot トークンが `ps` に出ない。
-
-## ループの形
-
-ループは**関数値を持たない純粋なステートマシン**で、モデルもツールも自分では呼ばない。
-「次に何をしてほしいか」を `Want` として返し、driver がそれを実行して結果を戻す。
-
-```
-runtime.begin / model_returned / calls_returned  ← 判断（1 本だけ）
-      ↑                              ↓
-同期 driver             promise driver          OTP driver
- httpc / worker+fetch      fetch                プロセスごと + deadline
-```
-
-停止条件と失敗の切り分けは driver によらない。
-JavaScript で `fetch` が使えるのは driver を差し替えているからで、
-ループを二重に持っているわけではない。
-
-## Development
-
-各パッケージで両ターゲットを回す。
-
-```sh
-cd packages/<package>
-gleam test --target erlang
-gleam test --target javascript
-gleam format --check src test
-```
-
-CI は全パッケージ × 2 ターゲットを matrix で回している。
-
-全パッケージの test / lint は `just` でまとめて回せる。
-
-```sh
-nix develop -c just test      # 全パッケージ gleam test（Erlang）
-nix develop -c just test-js   # 全パッケージ gleam test（JavaScript）
+nix develop -c just test      # gleam test for every package (Erlang)
+nix develop -c just test-js   # gleam test for every package (JavaScript)
 nix develop -c just lint-all  # format --check + glinter
-nix develop -c just ci        # test と lint を全部
-nix develop -c just one glanty_llm   # 1 パッケージだけ両ターゲット + lint
+nix develop -c just ci        # all tests and lints
+nix develop -c just one glanty_llm   # one package, both targets + lint
 ```
+## 📝 Todo
+
+- [ ] Support fallback providers in the JavaScript async driver (`run_with_fetch`)
+- [ ] Support MCP resources, prompts and sampling (only tools for now)
+
+## 📜 License
+
+[MIT](LICENSE)
+
+### 🧩 Modules
+
+| Package | Description |
+| --- | --- |
+| [glanty](packages/glanty) | The loop and public data types. Depends only on `gleam_stdlib` |
+| [glanty_value](packages/glanty_value) | A JSON value tree that carries the core's string schemas onto real protocols |
+| [glanty_llm](packages/glanty_llm) | A sans-IO OpenAI-compatible Chat Completions client and its transports |
+| [glanty_mcp](packages/glanty_mcp) | A sans-IO MCP client. Tools only |
+| [glanty_connectors](packages/glanty_connectors) | Sans-IO connectors for GitHub, Google Calendar / Tasks, Spotify and more |
+| [glanty_otp](packages/glanty_otp) | An Erlang driver that runs each request in its own process |
+| [glanty_agent](packages/glanty_agent) | A ready-to-run agent: CLI, REPL, Telegram bot and scheduled tasks |
+
+Dependencies point one way.
+
+```
+glanty_agent ──→ glanty_llm        ──→ glanty, glanty_value
+             ├─→ glanty_mcp        ──→ glanty, glanty_value
+             ├─→ glanty_connectors ──→ glanty_llm
+             ├─→ glanty_value      ──→ (gleam_json only)
+             └─→ glanty_otp        ──→ glanty
+```
+
+The loop (`glanty`) is a pure state machine with no function values, and it never calls the model or tools itself.
+It returns what it wants done next as a `Want`, and a driver (the synchronous `glanty/runtime`,
+JavaScript promises, or OTP processes) carries it out and feeds the result back.
+That is why `glanty` contains neither HTTP nor JSON, and `gleam add glanty` pulls in nothing but `gleam_stdlib`.
+
+## 👏 Affected projects
+
+- [Lustre](https://github.com/lustre-labs/lustre) — the model for pushing side effects out as Effects
+- [The Elm Architecture](https://guide.elm-lang.org/architecture/)
+
+## 💕 Special Thanks
+
+- [Gleam](https://gleam.run/) and Erlang/OTP
+- [gleam_json](https://github.com/gleam-lang/json), [gleam_otp](https://github.com/gleam-lang/otp), [gleam_erlang](https://github.com/gleam-lang/erlang), [gleam_javascript](https://github.com/gleam-lang/javascript), [gleam_crypto](https://github.com/gleam-lang/crypto)
+- [storail](https://github.com/lpil/storail), [simplifile](https://github.com/bcpeinhardt/simplifile), [filepath](https://github.com/lpil/filepath), [envoy](https://github.com/lpil/envoy), [argv](https://github.com/lpil/argv)
+- [gleeunit](https://github.com/lpil/gleeunit), [glinter](https://hex.pm/packages/glinter)
+- [gleam2nix](https://git.isincredibly.gay/srxl/gleam2nix), [deploy-rs](https://github.com/serokell/deploy-rs)
