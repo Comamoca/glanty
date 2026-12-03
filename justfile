@@ -1,9 +1,9 @@
-# glanty モノレポのタスク集。各パッケージの test / lint をまとめて回す。
-# Erlang / Node のツールチェインは flake.nix の dev shell で供給されるので
-# `nix develop -c just test` のように shell の中で実行すること。
+# Tasks for the glanty monorepo. Runs test / lint across every package.
+# The Erlang / Node toolchains come from the flake.nix dev shell, so run
+# these inside that shell, e.g. `nix develop -c just test`.
 
-# package ディレクトリ名のリスト。glanty_otp だけが target = "erlang" 固定なので
-# JS ターゲットの matrix からは外す（CI の test-erlang-only と同じ割り振り）。
+# Package directory names. glanty_otp is pinned to target = "erlang", so it is
+# left out of the JavaScript-target tests (the `one` recipe does the same).
 all_packages := 'glanty glanty_value glanty_mcp glanty_llm glanty_agent glanty_connectors'
 js_packages := 'glanty glanty_value glanty_mcp glanty_llm glanty_agent glanty_connectors'
 erlang_only_packages := 'glanty_otp'
@@ -11,7 +11,7 @@ erlang_only_packages := 'glanty_otp'
 default:
     @just --list
 
-# 全パッケージの gleam test（Erlang ターゲット）
+# gleam test for every package (Erlang target)
 [group('test')]
 test:
     #!/bin/sh
@@ -21,7 +21,7 @@ test:
         (cd packages/$pkg && gleam test --target erlang)
     done
 
-# 全パッケージの gleam test（JavaScript ターゲット）。erlang 専用パッケージを除く
+# gleam test for every package (JavaScript target), except Erlang-only packages
 [group('test')]
 test-js:
     #!/bin/sh
@@ -31,11 +31,11 @@ test-js:
         (cd packages/$pkg && gleam test --target javascript)
     done
 
-# 両ターゲットの test をまとめて実行
+# Run tests on both targets
 [group('test')]
 test-all: test test-js
 
-# 全パッケージの gleam format --check
+# gleam format --check for every package
 [group('lint')]
 fmt-check:
     #!/bin/sh
@@ -45,7 +45,7 @@ fmt-check:
         (cd packages/$pkg && gleam format --check src test)
     done
 
-# glinter で全パッケージを lint（bin/lint と同じ内容）
+# Lint every package with glinter (same as bin/lint)
 [group('lint')]
 lint:
     #!/bin/sh
@@ -61,11 +61,11 @@ lint:
 [group('lint')]
 lint-all: fmt-check lint
 
-# test と lint を全部回す。CI と同じ内容
+# Run all tests and lints, same as CI
 [group('ci')]
 ci: test-all lint-all
 
-# 1 パッケージだけ回す。例: just one glanty_llm
+# Run everything for a single package, e.g. just one glanty_llm
 [group('dev')]
 one pkg:
     #!/bin/sh
