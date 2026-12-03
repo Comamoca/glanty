@@ -7,9 +7,9 @@ on:
   pull_request:
 
 jobs:
-  # パッケージごとに `just one <pkg>` を回す。中身は
-  # gleam test (erlang / javascript) + format --check + glinter で、
-  # glanty_otp は recipe 側で javascript ターゲットを飛ばす。
+  # Runs `just one <pkg>` per package: gleam test (erlang / javascript)
+  # + format --check + glinter. The recipe skips the javascript target
+  # for glanty_otp.
   test:
     name: test (${{ matrix.package }})
     runs-on: ubuntu-latest
@@ -26,7 +26,7 @@ jobs:
           - glanty_otp
     steps:
       - uses: actions/checkout@v7
-      # バージョンは flake.nix の dev shell (beamMinimal28Packages / gleam.bin.latest) に揃える
+      # Keep versions in line with the flake.nix dev shell (beamMinimal28Packages / gleam.bin.latest)
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28"
