@@ -85,11 +85,50 @@ fn learning() -> tone.Learning {
 pub fn the_reminder_leads_with_the_fix_and_shows_the_words_test() {
   let record =
     string.join([line(1, "desu_masu", "ます"), line(2, "desu_masu", "ました")], "\n")
-  let text = tone.guidance(tone.lessons_from(config(), learning(), record, 10))
+  let text =
+    tone.guidance(
+      tone.default_style,
+      tone.lessons_from(config(), learning(), record, 10),
+    )
   assert string.starts_with(text, "# Voice reminders\n")
   assert string.ends_with(
     text,
     "\n- 「です・ます・ございます」をやめて「〜する」「〜だ」で言い切る (です・ます調になっている; 2 times, for example 「ました」「ます」)",
   )
-  assert tone.guidance([]) == ""
+  assert tone.guidance(tone.default_style, []) == ""
+}
+
+pub fn the_style_comes_from_the_rules_file_test() {
+  let document =
+    "{\"rules\":[{\"name\":\"sorry\",\"pattern\":\"(?i)sorry\",\"reason\":\"apologises\",\"fix\":\"drop the apology\"}],"
+    <> "\"stiff\":{\"pattern\":\"(leverage|utilize)\",\"per_chars\":80,\"reason\":\"jargon piles up\"},"
+    <> "\"warn_at\":0.0,"
+    <> "\"style\":{\"quotes\":\"'[^']{0,60}'\",\"placeholder\":\"_\",\"separator\":\", \",\"word\":[\"<\",\">\"],\"aside\":[\" [\",\"]\"]}}"
+  let assert Ok(config) = tone.parse(document)
+  // Single quotes are quotations now, so a quoted "sorry" does not count.
+  assert tone.strip_quotes(config.style, "say 'sorry' now") == "say _ now"
+  assert tone.judge(config, "Say 'sorry' to them.", dict.new()).pass
+  let verdict =
+    tone.judge(
+      config,
+      "Sorry, we leverage and utilize it.",
+      dict.from_list([#(tone.verdict_key, 1.0)]),
+    )
+  assert list.contains(verdict.reasons, "jargon piles up [leverage, utilize]")
+  let record = line(1, "sorry", "Sorry")
+  let text =
+    tone.guidance(
+      config.style,
+      tone.lessons_from(config, learning(), record, 10),
+    )
+  assert string.ends_with(text, "for example <Sorry>)")
+}
+
+pub fn a_style_left_out_keeps_the_defaults_test() {
+  assert config().style == tone.default_style
+  let assert Ok(config) =
+    tone.parse(
+      "{\"rules\":[{\"name\":\"x\",\"pattern\":\"x\"}],\"style\":{\"separator\":\" / \"}}",
+    )
+  assert config.style == tone.Style(..tone.default_style, separator: " / ")
 }

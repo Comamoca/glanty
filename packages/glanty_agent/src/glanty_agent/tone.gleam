@@ -23,6 +23,10 @@
 //// Quoted text is not the speaker's own voice, so it is removed before any
 //// pattern is matched: an answer that explains the word "です" must not fail
 //// for containing it.
+////
+//// What counts as quoted, and the punctuation used when words are listed back
+//// to the model, depend on the language the character speaks. They come from
+//// the rules file's `style` as well (see `Style`); the defaults suit Japanese.
 
 import filepath
 import glanty_agent/pattern
@@ -94,8 +98,50 @@ pub type Config {
     /// What the gate remembers of the answers it sent back, so the next ones
     /// are written in character to begin with.
     learning: Option(Learning),
+    /// Language-dependent punctuation.
+    style: Style,
   )
 }
+
+/// The punctuation the gate relies on, which depends on the language the
+/// character speaks.
+pub type Style {
+  Style(
+    /// A regular expression for stretches that are not the speaker's own
+    /// words (quotations, code), removed before any pattern is matched.
+    quotes: String,
+    /// What each removed stretch is replaced with.
+    placeholder: String,
+    /// Between words when several are listed.
+    separator: String,
+    /// Around one example word.
+    word_open: String,
+    word_close: String,
+    /// Around the stiff words added to the stiff reason.
+    aside_open: String,
+    aside_close: String,
+  )
+}
+
+/// Quoted stretches, which are someone else's words or words talked about.
+/// The bound keeps a stray opening bracket from swallowing the whole answer.
+/// A fenced code block is not speech either, whatever its length: a `# `
+/// comment or a `- ` in YAML would otherwise read as a heading or a list. It
+/// comes first so its backticks are not taken for inline code.
+pub const default_quotes =
+  "```[\\s\\S]*?```|「[^」]{0,60}」|『[^』]{0,60}』|\"[^\"]{0,60}\"|`[^`]{0,60}`"
+
+/// Punctuation for a character that speaks Japanese.
+pub const default_style =
+  Style(
+    quotes: default_quotes,
+    placeholder: "〓",
+    separator: "、",
+    word_open: "「",
+    word_close: "」",
+    aside_open: "（",
+    aside_close: "）",
+  )
 
 /// Learning from what was sent back.
 ///
@@ -225,10 +271,14 @@ pub fn from_environment() -> Result(Option(Config), String) {
 ///       ],
 ///       "stiff": {"pattern": "(本件|実施)", "per_chars": 80,
 ///                 "reason": "...", "fix": "..."},
-///       "learning": {"days": 30, "top": 5}
+///       "learning": {"days": 30, "top": 5},
+///       "style": {"quotes": "\"[^\"]{0,60}\"", "placeholder": "_",
+///                 "separator": ", ", "word": ["\"", "\""],
+///                 "aside": [" (", ")"]}
 ///     }
 ///
 /// The card named here is only a path; `from_environment` reads it.
+/// Every field of `style` is optional and falls back to `default_style`.
 /// `learning` may be `false` to keep the gate from learning; left out, it
 /// learns with the defaults.
 pub fn parse(document: String) -> Result(Config, String) {
@@ -272,12 +322,22 @@ pub fn parse(document: String) -> Result(Config, String) {
       Some(default_learning),
       learning_decoder(),
     )
-    decode.success(#(rules, stiff, verdict, warn_at, attempts, card, learning))
+    use style <- decode.optional_field("style", default_style, style_decoder())
+    decode.success(#(
+      rules,
+      stiff,
+      verdict,
+      warn_at,
+      attempts,
+      card,
+      learning,
+      style,
+    ))
   }
   case json.parse(document, decoder) {
     Error(_) -> Error("not a tone rules file")
-    Ok(#([], None, _, _, _, _, _)) -> Error("the rules file has no rules")
-    Ok(#(rules, stiff, verdict, warn_at, attempts, card, learning)) ->
+    Ok(#([], None, _, _, _, _, _, _)) -> Error("the rules file has no rules")
+    Ok(#(rules, stiff, verdict, warn_at, attempts, card, learning, style)) ->
       Ok(Config(
         rules: rules,
         stiff: stiff,
@@ -291,8 +351,50 @@ pub fn parse(document: String) -> Result(Config, String) {
         judge: None,
         log: None,
         learning: learning,
+        style: style,
       ))
   }
+}
+
+/// An object whose fields override `default_style`. `word` and `aside` are
+/// each a pair of strings: what goes before and what goes after.
+fn style_decoder() -> decode.Decoder(Style) {
+  let pair = fn(default: #(String, String)) {
+    use found <- decode.then(decode.list(decode.string))
+    case found {
+      [open, close] -> decode.success(#(open, close))
+      _ -> decode.failure(default, "a pair of strings")
+    }
+  }
+  let defaults = default_style
+  use quotes <- decode.optional_field("quotes", defaults.quotes, decode.string)
+  use placeholder <- decode.optional_field(
+    "placeholder",
+    defaults.placeholder,
+    decode.string,
+  )
+  use separator <- decode.optional_field(
+    "separator",
+    defaults.separator,
+    decode.string,
+  )
+  let word_default = #(defaults.word_open, defaults.word_close)
+  use word <- decode.optional_field("word", word_default, pair(word_default))
+  let aside_default = #(defaults.aside_open, defaults.aside_close)
+  use aside <- decode.optional_field(
+    "aside",
+    aside_default,
+    pair(aside_default),
+  )
+  decode.success(Style(
+    quotes:,
+    placeholder:,
+    separator:,
+    word_open: word.0,
+    word_close: word.1,
+    aside_open: aside.0,
+    aside_close: aside.1,
+  ))
 }
 
 /// `false` for no learning, or an object whose fields override the defaults.
@@ -416,17 +518,10 @@ fn read(path: String) -> Result(String, String) {
 // Judging, as pure functions
 // ---------------------------------------------------------------------------
 
-/// Quoted stretches, which are someone else's words or words talked about.
-/// The bound keeps a stray opening bracket from swallowing the whole answer.
-/// A fenced code block is not speech either, whatever its length: a `# `
-/// comment or a `- ` in YAML would otherwise read as a heading or a list. It
-/// comes first so its backticks are not taken for inline code.
-const quoted =
-  "```[\\s\\S]*?```|「[^」]{0,60}」|『[^』]{0,60}』|\"[^\"]{0,60}\"|`[^`]{0,60}`"
-
-/// `text` with every short quotation replaced by a placeholder.
-pub fn strip_quotes(text: String) -> String {
-  pattern.replace(quoted, text, "〓")
+/// `text` with every stretch `style.quotes` matches replaced by the
+/// placeholder.
+pub fn strip_quotes(style: Style, text: String) -> String {
+  pattern.replace(style.quotes, text, style.placeholder)
 }
 
 /// Decide on an answer, given whatever scores Jev returned (none at all when
@@ -436,7 +531,8 @@ pub fn judge(
   text: String,
   scores: Dict(String, Float),
 ) -> Verdict {
-  let clean = strip_quotes(text)
+  let style = config.style
+  let clean = strip_quotes(style, text)
   let fired =
     list.filter_map(config.rules, fn(rule) {
       case rule.pattern {
@@ -468,11 +564,14 @@ pub fn judge(
           list.append(fired, [
             #(
               stiff.reason
-                <> "（"
-                <> string.join(list.take(list.unique(words), 3), "、")
-                <> "）",
+                <> style.aside_open
+                <> string.join(
+                list.take(list.unique(words), 3),
+                style.separator,
+              )
+                <> style.aside_close,
               stiff.fix,
-              string.join(list.unique(words), "、"),
+              string.join(list.unique(words), style.separator),
               stiff_rule,
             ),
           ])
@@ -563,14 +662,17 @@ pub fn scores_of(body: String) -> Result(Dict(String, Float), String) {
 }
 
 /// What the model that rewrites an answer is told.
-pub fn brief(verdict: Verdict, draft: String) -> String {
+pub fn brief(config: Config, verdict: Verdict, draft: String) -> String {
   let lines =
     list.flatten([
       ["Your reply below breaks the character's way of speaking. Why:"],
       list.map(verdict.reasons, fn(reason) { "- " <> reason }),
       case verdict.words {
         [] -> []
-        words -> ["- the words that gave it away: " <> string.join(words, "、")]
+        words -> [
+          "- the words that gave it away: "
+          <> string.join(words, config.style.separator),
+        ]
       },
       case verdict.fixes {
         [] -> []
@@ -709,7 +811,7 @@ fn advice(config: Config, rule: String) -> Result(#(String, String), Nil) {
 /// It says what to do, not only what went wrong: the fix comes first, and
 /// the reason and the words the model actually used follow, so it can
 /// recognise its own phrasing.
-pub fn guidance(lessons: List(Lesson)) -> String {
+pub fn guidance(style: Style, lessons: List(Lesson)) -> String {
   case lessons {
     [] -> ""
     lessons ->
@@ -737,7 +839,9 @@ pub fn guidance(lessons: List(Lesson)) -> String {
               words ->
                 ", for example "
                 <> string.join(
-                  list.map(words, fn(word) { "「" <> word <> "」" }),
+                  list.map(words, fn(word) {
+                    style.word_open <> word <> style.word_close
+                  }),
                   "",
                 )
             }
@@ -761,7 +865,8 @@ pub fn learned(config: Config) -> String {
     None -> ""
     Some(learning) ->
       case simplifile.read(learning.path) {
-        Ok(record) -> guidance(lessons_from(config, learning, record, now()))
+        Ok(record) ->
+          guidance(config.style, lessons_from(config, learning, record, now()))
         Error(simplifile.Enoent) -> ""
         Error(error) -> {
           log(

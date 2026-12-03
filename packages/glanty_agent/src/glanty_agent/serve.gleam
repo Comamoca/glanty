@@ -1191,7 +1191,7 @@ fn rewritten(
     True, _ | False, 0 -> draft
     False, _ -> {
       renew()
-      case rewrite(engine, input, tone.brief(verdict, draft)) {
+      case rewrite(engine, input, tone.brief(config, verdict, draft)) {
         Ok(better) -> rewritten(config, engine, input, renew, better, left - 1)
         // A rewrite that failed is no reason to withhold the answer.
         Error(Nil) -> draft

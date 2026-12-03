@@ -183,6 +183,7 @@ fn gate(attempts: Int) -> tone.Config {
     judge: None,
     log: None,
     learning: None,
+    style: tone.default_style,
   )
 }
 
