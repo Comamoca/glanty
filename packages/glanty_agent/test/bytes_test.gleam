@@ -92,7 +92,7 @@ pub fn is_text_reports_what_to_text_had_to_do_test() {
 pub fn a_command_writing_bytes_that_are_not_text_still_returns_test() {
   // The crash this all started from: the tool returned, the result went into
   // the history, and the next model call raised inside JSON encoding.
-  let assert Ok(output) = workspace.run_shell("printf 'caf\\xe9'", 30_000)
+  let assert Ok(output) = workspace.run_shell("printf 'caf\\351'", 30_000)
   assert output == "caf" <> bad
   assert json.to_string(json.string(output)) != ""
 }
