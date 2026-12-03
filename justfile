@@ -61,9 +61,9 @@ lint:
 [group('lint')]
 lint-all: fmt-check lint
 
-# Run all tests and lints, same as CI
+# Run format check, tests and lints, in the same order as CI
 [group('ci')]
-ci: test-all lint-all
+ci: fmt-check test-all lint
 
 # Run everything for a single package, e.g. just one glanty_llm
 [group('dev')]
@@ -71,13 +71,13 @@ one pkg:
     #!/bin/sh
     set -e
     cd packages/{{ pkg }}
+    echo "==> gleam format --check"
+    gleam format --check src test
     echo "==> gleam test (erlang)"
     gleam test --target erlang
     if [ "{{ pkg }}" != "glanty_otp" ]; then
         echo "==> gleam test (javascript)"
         gleam test --target javascript
     fi
-    echo "==> gleam format --check"
-    gleam format --check src test
     echo "==> glinter"
     (cd ../glanty_agent && gleam run -m glinter -- --project ../{{ pkg }})
