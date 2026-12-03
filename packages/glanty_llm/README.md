@@ -1,91 +1,94 @@
 # glanty_llm
 
-OpenAI 互換 Chat Completions の **sans-IO** クライアントと、その transport。
-Erlang / JavaScript の両ターゲットで動く。動くエージェントは
-[glanty_agent](../glanty_agent/) にある。
+A **sans-IO** client for OpenAI-compatible Chat Completions, plus its
+transports. Runs on both the Erlang and JavaScript targets. A working agent is
+[glanty_agent](../glanty_agent/).
 
-## sans-IO とは何をしているか
+## What sans-IO means here
 
-このパッケージのクライアント部分は **1 バイトも送らない**。
+The client part of this package **sends not a single byte**.
 
 ```
-glanty_llm.request(endpoint, history, tools) -> HttpRequest   純粋
-          ↓ transport（ここだけが IO）
-glanty_llm.response(HttpResponse) -> core.ModelOutput          純粋
+glanty_llm.request(endpoint, history, tools) -> HttpRequest   pure
+          ↓ transport (the only IO)
+glanty_llm.response(HttpResponse) -> core.ModelOutput          pure
 ```
 
-`HttpRequest` / `HttpResponse` は `#(method, url, headers, body)` と
-`#(status, body)` を持つだけのレコードで、バイトを運べるものなら何でも実装できる。
-おかげでプロトコル層（エンコード、デコード、`finish_reason` の対応付け、
-途中で切れた tool call の検出）が**ネットワーク無しで両ターゲットでテストできる**。
+`HttpRequest` and `HttpResponse` are plain records holding
+`#(method, url, headers, body)` and `#(status, body)`, so anything that can move
+bytes can implement a transport. As a result, the protocol layer (encoding,
+decoding, mapping `finish_reason`, detecting truncated tool calls) is **tested
+on both targets without a network**.
 
-| モジュール | IO | 役割 |
+| Module | IO | Role |
 | --- | --- | --- |
-| `glanty_llm` | しない | リクエスト組み立てとレスポンス解釈 |
-| `glanty_value` | しない | JSON 値の木。ツールの JSON Schema を文字列のまま埋めずに済ませる |
-| `glanty_llm/host` | **する** | 同期 transport。Erlang は `httpc`、Node は worker 上の `fetch` |
-| `glanty_llm/async` | **する** | 非同期 transport（`fetch`）と promise driver。JavaScript のみ |
+| `glanty_llm` | no | Builds requests and reads responses |
+| `glanty_value` | no | JSON value tree, so tool schemas are not embedded as strings |
+| `glanty_llm/host` | **yes** | Synchronous transport. `httpc` on Erlang, `fetch` in a worker on Node |
+| `glanty_llm/async` | **yes** | Asynchronous transport (`fetch`) and a promise driver. JavaScript only |
 
-## 同期と非同期
+## Synchronous and asynchronous
 
-`glanty/runtime.run`（同期 driver）はモデル呼び出しが返るまで待つ。Node の
-`fetch` は必ず Promise を返し、同期関数の中では待てない。そこで worker thread
-で `fetch` し、呼び出し側は `Atomics.wait` でブロックして、応答を
-`SharedArrayBuffer` 経由で受け取る（`src/glanty_llm/fetch_worker.mjs`）。
+`glanty/runtime.run` (the synchronous driver) waits until the model call
+returns. Node's `fetch` always returns a Promise, which cannot be awaited inside
+a synchronous function. So `fetch` runs in a worker thread, the caller blocks
+on `Atomics.wait`, and the response comes back through a `SharedArrayBuffer`
+(`src/glanty_llm/fetch_worker.mjs`).
 
-子プロセスを起こさないので、URL もヘッダもコマンドラインに乗らない。API キーや
-bot トークンが `ps` から読めないのはこのためである。
+No child process is started, so neither the URL nor the headers end up on a
+command line. That is why API keys and bot tokens cannot be read from `ps`.
 
-Promise をブロックせずに待てる場所では、driver 側を差し替えたほうがよい。
-`glanty/runtime` は純粋なステートマシンなので、ループは書き換えずに済む。
+Where a Promise can be awaited without blocking, swap the driver instead.
+`glanty/runtime` is a pure state machine, so the loop does not need rewriting.
 
 ```gleam
-// JavaScript のみ
+// JavaScript only
 async.run_then(
   async.Config(
-    model: async.model(endpoint),          // fetch でモデルを呼ぶ
-    tools: async.from_sync_each(tools),    // 同期ツールをそのまま使う
+    model: async.model(endpoint),          // calls the model with fetch
+    tools: async.from_sync_each(tools),    // reuses synchronous tools as is
     max_turns: 8,
   ),
   history,
-  fn(run) { ... },                         // 解決したら呼ばれる
+  fn(run) { ... },                         // called once it resolves
 )
 ```
 
-`async` の型は両ターゲットから見えるが、promise に触る定義は
-`@target(javascript)` で囲んであるので Erlang ビルドも通る。
+The types in `async` are visible from both targets, but every definition that
+touches promises is wrapped in `@target(javascript)`, so the Erlang build still
+compiles.
 
-## 失敗の扱い
+## Failures
 
-| 事象 | 返り値 |
+| Event | Result |
 | --- | --- |
-| ツールの JSON Schema が壊れている | `InvalidToolSchema`（リクエストを組み立てない） |
-| プロバイダの `error` オブジェクト | `ProviderError` |
-| 2xx 以外で `error` も無い | `HttpStatus` |
-| 期待した形でない本文 | `MalformedResponse` |
-| DNS / TLS / タイムアウト | transport が `Error`（HTTP 500 は `Ok` として返す） |
+| A tool's JSON Schema is broken | `InvalidToolSchema` (no request is built) |
+| The provider returns an `error` object | `ProviderError` |
+| Non-2xx without an `error` object | `HttpStatus` |
+| Body not in the expected shape | `MalformedResponse` |
+| DNS / TLS / timeout | The transport returns `Error` (HTTP 500 is returned as `Ok`) |
 
-`finish_reason` は `length` / `max_tokens` を `core.OutputTruncated` に、
-tool call を伴うものを `core.ToolUse` に対応させる。`stop` と tool call が同時に
-来るゲートウェイがあるので、**呼び出しの有無を `finish_reason` より優先する**。
-tool call の `complete` は引数が JSON としてパースできるかで決まり、
-切れていれば runtime が実行を止める。
+`finish_reason` maps `length` / `max_tokens` to `core.OutputTruncated`, and
+anything carrying tool calls to `core.ToolUse`. Some gateways send `stop`
+together with tool calls, so **the presence of calls wins over
+`finish_reason`**. A tool call's `complete` flag is whether its arguments parse
+as JSON; if they were cut off, the runtime does not run it.
 
-## ゲートウェイ固有の注意（実測）
+## Gateway quirks (observed)
 
-`OPENAI_API_BASE=https://opencode.ai/zen/go/v1`（OpenCode Go）で確認した。
+Checked against `OPENAI_API_BASE=https://opencode.ai/zen/go/v1` (OpenCode Go).
 
-- `x-opencode-session` ヘッダが必須。`Endpoint.headers` で渡す
-  （`glanty_agent` なら `GLANTY_HEADERS="x-opencode-session: <任意の id>"`）。
-  無いと `provider error: Request is missing x-opencode-session ...` が返る。
-- モデルによっては chat completions を話さない。`gpt-6-luna` は
-  `provider error: Model does not support this protocol.` になる。
-  `qwen3.8-flash` / `glm-5.3` / `deepseek-v4-flash` は動作確認済み。
+- The `x-opencode-session` header is required. Pass it with `Endpoint.headers`
+  (in `glanty_agent`, `GLANTY_HEADERS="x-opencode-session: <any id>"`).
+  Without it you get `provider error: Request is missing x-opencode-session ...`.
+- Some models do not speak chat completions. `gpt-6-luna` returns
+  `provider error: Model does not support this protocol.`
+  `qwen3.8-flash`, `glm-5.3` and `deepseek-v4-flash` are known to work.
 
-どちらもクライアントの欠陥ではなくゲートウェイの仕様なので、`Endpoint.headers` で
-任意ヘッダを送れるようにしてある。
+Neither is a client bug; both are how the gateway behaves. That is why
+`Endpoint.headers` can send arbitrary headers.
 
-## Development
+## ⛏️ Development
 
 ```sh
 gleam test --target erlang
@@ -93,5 +96,5 @@ gleam test --target javascript
 gleam format --check src test
 ```
 
-テストのうち `host_*` の 3 本だけが IO を行う。宛先は閉じた localhost のポートなので
-マシンの外には出ない。
+Only the three `host_*` tests do IO. They target a closed localhost port, so
+nothing leaves the machine.

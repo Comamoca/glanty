@@ -1,9 +1,8 @@
 # glanty
 
-[![Package Version](https://img.shields.io/hexpm/v/glanty)](https://hex.pm/packages/glanty)
-[![Hex Docs](https://img.shields.io/badge/hex-docs-ffaff3)](https://glanty.hexdocs.pm/)
+A minimal AI agent loop that runs on both the Erlang and JavaScript targets.
 
-Erlang と JavaScript の両ターゲットで動く、最小の AI エージェントループ。
+## 🚀 How to use
 
 ```sh
 gleam add glanty@1
@@ -18,50 +17,50 @@ pub fn main() {
     runtime.Tool(
       definition: core.ToolDefinition(
         name: "weather",
-        description: "都市の天気を返す",
+        description: "Returns the weather for a city",
         parameters: "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}",
       ),
-      // 引数は生の JSON 文字列。解釈はツール実装の責務。
+      // The arguments are a raw JSON string. Parsing them is up to the tool.
       run: fn(_arguments) { Ok("sunny") },
     )
 
   let config =
     runtime.Config(model: my_model, tools: [weather], max_turns: 8)
 
-  let run = runtime.run(config, [core.UserMessage("東京の天気は？")])
+  let run = runtime.run(config, [core.UserMessage("What's the weather in Tokyo?")])
 
   case run.stop {
     core.Completed(answer) -> answer
-    core.Truncated(_) -> "出力が途中で切れた"
+    core.Truncated(_) -> "the output was cut off"
     core.ModelFailed(reason) -> reason
-    core.TurnLimit(_) -> "ターン上限"
+    core.TurnLimit(_) -> "turn limit reached"
   }
 }
 ```
 
-## モジュール
+## 🧩 Modules
 
-| モジュール | 役割 |
+| Module | Role |
 | --- | --- |
-| `glanty/core` | 公開データ型だけ。関数を field に持つ型・HTTP・FFI・ループは置かない |
-| `glanty/runtime` | 純粋なステートマシン（履歴更新・失敗の切り分け・終了判定）と同期 driver |
-| `glanty/runtime/erlang` | Erlang 向け実行アダプタ（トレースと時計の FFI） |
-| `glanty/runtime/javascript` | JavaScript 向け実行アダプタ（同上） |
-| `glanty` | 動く実行例 |
+| `glanty/core` | Public data types only. No types holding functions, no HTTP, no FFI, no loop |
+| `glanty/runtime` | The pure state machine (history updates, failure triage, stop conditions) and a synchronous driver |
+| `glanty/runtime/erlang` | Runtime adapter for Erlang (tracing and clock FFI) |
+| `glanty/runtime/javascript` | Runtime adapter for JavaScript (same) |
+| `glanty` | A runnable example |
 
-`ToolDefinition`（モデルへの宣言）は `core` の純粋なデータで、ツールの実装
-（`runtime.ToolImpl`）は `runtime` にしか現れない。両者を束ねるのが
-`runtime.Tool`。
+`ToolDefinition` (what the model is told) is plain data in `core`. The tool
+implementation (`runtime.ToolImpl`) appears only in `runtime`. `runtime.Tool`
+ties the two together.
 
-## ループはモデルを呼ばない
+## The loop never calls the model
 
-`runtime` の中心は**関数値を持たない純粋なステートマシン**で、「次に何をしてほしいか」
-をデータで返す。実際に呼ぶのは driver の仕事。
+At the heart of `runtime` is a **pure state machine with no function values**.
+It returns what it wants done next as data, and the driver does the calling.
 
 ```gleam
 pub type Want {
   WantModel(history: List(Message), tools: List(ToolDefinition))
-  WantCalls(calls: List(Dispatch))  // 1 ターン分をまとめて渡す
+  WantCalls(calls: List(Dispatch))  // a whole turn at once
   Finished(run: Run)
 }
 
@@ -75,49 +74,51 @@ pub fn model_returned(session: Session, reply: Result(ModelOutput, String)) -> #
 pub fn calls_returned(session: Session, results: List(#(String, Result(String, ToolFailure)))) -> #(Session, Want)
 ```
 
-同梱の driver は同期版の `runtime.run` だけ。非同期 driver（`fetch` で回すもの）は
-[glanty_llm](../glanty_llm/) の `glanty_llm/async` にある。ループは 1 本のままで、
-停止条件も失敗の扱いも driver によらない。
+The only driver shipped here is the synchronous `runtime.run`. An asynchronous
+driver (driven by `fetch`) lives in `glanty_llm/async` in
+[glanty_llm](../glanty_llm/). There is still only one loop, so the stop
+conditions and failure handling do not depend on the driver.
 
-`WantCalls` には「宣言済みかつ引数が完全」な呼び出しだけが入り、未登録ツールや
-途中で切れた引数はループ自身が答える。driver が判断を持たないので、どの driver でも
-挙動が揃う。
+`WantCalls` contains only calls that are declared and have complete arguments.
+The loop itself answers calls to unknown tools and calls whose arguments were
+cut off. Drivers make no decisions, so every driver behaves the same.
 
-`WantCalls` の呼び出しは互いに依存しないので、順に実行しても同時に実行してもよい。
-同期 driver は順に、promise driver（`glanty_llm/async`）と OTP driver（`glanty_otp`）は
-同時に実行する。結果は call id と組にして `calls_returned` に返す。返す順は問わない。
-履歴にはモデルが並べた順で記録されるので、終わった順に返しても履歴の順は変わらない。
-結果が返ってこなかった呼び出しは失敗として記録されるので、どの call にも結果が
-1 つずつ付く。
+The calls in `WantCalls` do not depend on each other, so they may run one after
+another or all at once. The synchronous driver runs them in order; the promise
+driver (`glanty_llm/async`) and the OTP driver (`glanty_otp`) run them
+concurrently. Results go back to `calls_returned` paired with their call id, in
+any order. History records them in the order the model listed them, so
+finishing order does not change the history. A call whose result never comes
+back is recorded as a failure, so every call ends up with exactly one result.
 
-## ループの停止条件
+## When the loop stops
 
-| 事象 | 扱い |
+| Event | Handling |
 | --- | --- |
-| 未登録のツール | 失敗した `ToolResultMessage` としてモデルへ差し戻す（継続） |
-| 不正な引数 | 同上（継続） |
-| ツールの実行失敗 | 同上（継続） |
-| 引数が途中で切れた tool call | 実行せず、失敗として同じ ID で差し戻す（継続） |
-| 出力が途中で切れた応答 | `core.Truncated` で停止。tool call は実行しない |
-| モデル呼び出しの失敗 | `core.ModelFailed` で停止 |
-| 最大ターン数 | `core.TurnLimit` で停止 |
+| Unknown tool | Sent back to the model as a failed `ToolResultMessage` (continues) |
+| Invalid arguments | Same (continues) |
+| Tool failed | Same (continues) |
+| Tool call with truncated arguments | Not run; sent back as a failure under the same ID (continues) |
+| Truncated response | Stops with `core.Truncated`. Tool calls are not run |
+| Model call failed | Stops with `core.ModelFailed` |
+| Turn limit reached | Stops with `core.TurnLimit` |
 
-## 実際に LLM へ繋ぐ
+## Talking to a real LLM
 
-このパッケージは `gleam_stdlib` にしか依存せず、HTTP も JSON も持たない。
-実 API に繋ぐ sans-IO クライアントは [glanty_llm](../glanty_llm/)、
-動くエージェントは [glanty_agent](../glanty_agent/) にある。
+This package depends only on `gleam_stdlib` and contains neither HTTP nor JSON.
+The sans-IO client for real APIs is [glanty_llm](../glanty_llm/), and a working
+agent is [glanty_agent](../glanty_agent/).
 
 ```sh
 cd ../glanty_agent
 export OPENAI_API_KEY=...
-gleam run -m agent -- "1から10まで足して"
+gleam run -- "Add the numbers from 1 to 10"
 ```
 
-## Development
+## ⛏️ Development
 
 ```sh
-gleam run --target erlang        # 実行例
+gleam run --target erlang        # the example
 gleam run --target javascript
 gleam test --target erlang
 gleam test --target javascript

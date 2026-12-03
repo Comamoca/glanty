@@ -1,58 +1,60 @@
 # glanty_mcp
 
-Model Context Protocol のツールを使うための **sans-IO** クライアント。
-MCP サーバのツールは `runtime.Tool` になるので、ループから見ると
-組み込みツールと区別がつかない。
+A **sans-IO** client for using Model Context Protocol tools. An MCP server's
+tools become `runtime.Tool`s, so the loop cannot tell them apart from built-in
+tools.
 
-## sans-IO とは何をしているか
+## What sans-IO means here
 
-このパッケージは **1 バイトも送らない**。
+This package **sends not a single byte**.
 
 ```
-glanty_mcp.list_tools(id)              -> Call          純粋
-          ↓ transport（ここだけが IO、別モジュール）
-glanty_mcp.tool_specs(server, frame)   -> [ToolSpec]    純粋
+glanty_mcp.list_tools(id)              -> Call          pure
+          ↓ transport (the only IO, in a separate module)
+glanty_mcp.tool_specs(server, frame)   -> [ToolSpec]    pure
 ```
 
-`Call` は `#(id, body)` を持つだけで、バイトを運べるものなら何でも実装できる。
-おかげでプロトコル層（JSON-RPC のフレーム組み立て、結果の畳み込み、
-失敗の分類、ツール名の衝突解決）が**サーバ無しで両ターゲットでテストできる**。
+A `Call` holds only `#(id, body)`, so anything that can move bytes can
+implement a transport. As a result, the protocol layer (building JSON-RPC
+frames, folding results, classifying failures, resolving tool name clashes) is
+**tested on both targets without a server**.
 
-| モジュール | IO | 役割 |
+| Module | IO | Role |
 | --- | --- | --- |
-| `glanty_mcp` | しない | JSON-RPC 2.0 と MCP メソッドの codec |
-| `glanty_mcp/config` | しない | サーバ定義の型と設定 JSON のパース |
-| `glanty_mcp/tools` | しない | `ToolSpec` → `runtime.Tool` の変換と命名 |
-| `glanty_mcp/wire` | しない | HTTP の組み立て。セッションと SSE からのフレーム取り出し |
-| `glanty_mcp/client` | しない¹ | 接続の寿命。initialize / tools/list / tools/call |
-| `glanty_mcp/http` | **する** | Streamable HTTP。Erlang は `httpc`、Node は worker 上の `fetch` |
-| `glanty_mcp/stdio` | **する** | 子プロセス。Erlang のみ |
+| `glanty_mcp` | no | Codec for JSON-RPC 2.0 and the MCP methods |
+| `glanty_mcp/config` | no | Server definition types and config JSON parsing |
+| `glanty_mcp/tools` | no | `ToolSpec` → `runtime.Tool` conversion and naming |
+| `glanty_mcp/wire` | no | Building HTTP requests; sessions and pulling frames out of SSE |
+| `glanty_mcp/client` | no¹ | Connection lifetime: initialize / tools/list / tools/call |
+| `glanty_mcp/http` | **yes** | Streamable HTTP. `httpc` on Erlang, `fetch` in a worker on Node |
+| `glanty_mcp/stdio` | **yes** | Child process. Erlang only |
 
-¹ `client` 自身は transport を呼ぶだけで、IO は持たない。`Transport` は
-`fn(String) -> Result(String, String)` なので、会話全体をプロセスも
-ソケットもなしにテストできる。
+¹ `client` only calls a transport and does no IO itself. `Transport` is
+`fn(String) -> Result(String, String)`, so a whole conversation can be tested
+with no process and no socket.
 
-## transport
+## Transports
 
-| transport | ターゲット | 実装 |
+| Transport | Targets | Implementation |
 | --- | --- | --- |
-| Streamable HTTP | 両方 | `httpc` / worker thread 上の `fetch` + `Atomics.wait` |
-| stdio | Erlang のみ | ポートを 1 プロセスが所有し、1 行 1 フレーム |
+| Streamable HTTP | both | `httpc` / `fetch` on a worker thread + `Atomics.wait` |
+| stdio | Erlang only | One process owns the port; one frame per line |
 
-HTTP が両ターゲットで動くのは `glanty_llm/host` が解いた問題
-（Node に同期 HTTP がない）をそのまま使えるから。既存と違うのは
-**応答ヘッダも返す**点で、Streamable HTTP はセッション id をヘッダで渡す。
+HTTP works on both targets because it reuses the problem `glanty_llm/host`
+already solved (Node has no synchronous HTTP). The difference is that it **also
+returns response headers**, since Streamable HTTP passes the session id in a
+header.
 
-stdio が Erlang 限定なのは、ポートが VM にリンクされていてサーバが
-プログラムより長生きできないこと、1 プロセスがパイプを所有できることによる。
-Node には両方ない（`spawnSync` は対話できず、長命な子を `Atomics.wait` の
-裏に置くと「子プロセスを所有する worker」と kill のプロトコルが必要になる）。
-`glanty_otp` が `target = "erlang"` を宣言しているのと同じ判断である。
+stdio is Erlang-only because a port is linked to the VM, so the server cannot
+outlive the program, and a single process can own the pipe. Node has neither
+(`spawnSync` cannot hold a conversation, and keeping a long-lived child behind
+`Atomics.wait` would need a worker that owns the child plus a kill protocol).
+This is the same call as `glanty_otp` declaring `target = "erlang"`.
 
-## 動作確認
+## 🚀 How to use
 
-テストはサーバなしでプロトコルを覆う。実サーバが答えるかは別なので、
-手で走らせる確認を用意してある。
+The tests cover the protocol without a server. Whether a real server answers is
+a separate question, so there are manual checks.
 
 ```sh
 cd packages/glanty_mcp
@@ -60,56 +62,58 @@ gleam run -m glanty_mcp/check -- npx -y @modelcontextprotocol/server-filesystem 
 gleam run --target javascript -m glanty_mcp/check_http -- http://127.0.0.1:8731/mcp
 ```
 
-`check` は stdio と HTTP の両方（Erlang）、`check_http` は HTTP だけを
-両ターゲットで試す。接続・`tools/list`・`tools/call` の往復が通れば、
-サーバ名とツール名が表示される。
+`check` tries both stdio and HTTP (Erlang); `check_http` tries HTTP only, on
+either target. If connecting, `tools/list` and a `tools/call` round trip all
+succeed, it prints the server and tool names.
 
-## core にもループにも触らない
+## No changes to the core or the loop
 
-MCP のツールは最終的に `core.ToolDefinition` と `core.ToolFailure` に落ちる。
-`runtime.Tool` が「宣言 + `fn(String) -> Result(String, ToolFailure)`」でしか
-ないおかげで、**`glanty` には型が 1 つも増えない**。
+MCP tools end up as `core.ToolDefinition` and `core.ToolFailure`. Because
+`runtime.Tool` is nothing more than "a declaration plus
+`fn(String) -> Result(String, ToolFailure)`", **`glanty` gains not a single
+type**.
 
 ```gleam
 tools.all(specs, invoke)  // -> List(runtime.Tool)
 ```
 
-## 失敗はループを止めない
+## Failures never stop the loop
 
-サーバが落ちていてもエージェントは別の手段を試せる。MCP のあらゆる失敗は
-`core.ToolFailure` に畳まれ、失敗した `ToolResultMessage` としてモデルに戻る。
-`core.Stop` にコンストラクタは増えない。
+If a server is down, the agent can still try something else. Every MCP failure
+is folded into `core.ToolFailure` and goes back to the model as a failed
+`ToolResultMessage`. `core.Stop` gains no constructors.
 
-| サーバの返し | ツールの結果 |
+| Server returns | Tool result |
 | --- | --- |
-| text パートのみ | `Ok`、改行で連結 |
-| text 以外のパート | `[image: image/png]` のような説明に置換 |
-| `isError: true` | `ToolFailed`（テキストが理由） |
+| Text parts only | `Ok`, joined with newlines |
+| Non-text parts | Replaced with a description such as `[image: image/png]` |
+| `isError: true` | `ToolFailed` (the text is the reason) |
 | JSON-RPC error | `ToolFailed("mcp error -32602: ...")` |
-| 引数が JSON オブジェクトでない | `InvalidArguments`、送信せず |
+| Arguments are not a JSON object | `InvalidArguments`, not sent |
 
-## ツール名
+## Tool names
 
-サーバは自由に名前を付けるので、組み込みの `read_file` と衝突する。
-必ず前置する。
+Servers name tools freely, so they clash with built-ins such as `read_file`.
+Names are always prefixed.
 
 ```
-mcp__<server>__<tool>     例: mcp__fs__read_file
+mcp__<server>__<tool>     e.g. mcp__fs__read_file
 ```
 
-区切りが `__` なのは、function name が受ける文字集合 `[A-Za-z0-9_-]` に
-収まるから（`.` を受け付けないプロバイダがある）。範囲外の文字は `_` になり、
-それで衝突したら `_2` を付ける。先着優先で、`runtime.Config` が同名ツールを
-解決する規則と同じ。
+The separator is `__` because it stays within the character set function names
+accept, `[A-Za-z0-9_-]` (some providers reject `.`). Characters outside it
+become `_`, and if that causes a clash, `_2` is appended. First come, first
+served, the same rule `runtime.Config` uses for duplicate tool names.
 
-サーバの順序は**名前順にソートして確定させている**。JSON オブジェクトは
-順序を持たず、木のエントリ順は Dict 由来で Erlang と JavaScript で違う。
-順序は衝突時にどちらが名前を保つかを決めるので、両ターゲットが同意できる
-ものでなければならない。
+Servers are **sorted by name** to fix their order. JSON objects are unordered,
+and the tree's entry order comes from a Dict, which differs between Erlang and
+JavaScript. Order decides who keeps the name on a clash, so both targets must
+agree on it.
 
-## 設定
+## Configuration
 
-Claude Desktop / Claude Code 互換。既にある設定をそのまま指せる。
+Compatible with Claude Desktop / Claude Code, so you can point at an existing
+config as is.
 
 ```json
 {
@@ -120,17 +124,19 @@ Claude Desktop / Claude Code 互換。既にある設定をそのまま指せる
 }
 ```
 
-設定が無い・サーバが 0 個はエラーではない。それが MCP を切る方法である。
+A missing config or zero servers is not an error. That is how you turn MCP off.
 
-## v1 のスコープ
+## Scope of v1
 
-tools のみ。resources・prompts・sampling・roots は話さない。
-sampling はサーバ側からモデルを呼ばれるので、入れるならループの外に
-逆向きの口が要る。これは `Want` の話になるので独立した設計判断。
+Tools only. Resources, prompts, sampling and roots are not spoken. With
+sampling the server calls the model, so supporting it would need a reverse
+channel outside the loop. That is a question about `Want`, and a separate
+design decision.
 
-`tools/list_changed` 通知は無視する。一覧は起動時に固定。
+`tools/list_changed` notifications are ignored. The tool list is fixed at
+startup.
 
-## Development
+## ⛏️ Development
 
 ```sh
 gleam test --target erlang

@@ -1,27 +1,29 @@
 # glanty_value
 
-JSON の値の木。どのプロトコル adapter でも要る共有部品。
+A JSON value tree: the shared piece every protocol adapter needs.
 
-## なぜ分かれているか
+## Why it is a separate package
 
-`glanty/core` は JSON を知らず、ツールの JSON Schema は**文字列**で運ぶ。
-それを実際のプロトコル（Chat Completions のリクエストボディ、MCP の
-`inputSchema`）に載せるには、一度パースして木にし、木から戻す必要がある。
-文字列をそのまま埋めるとリテラルとしてエスケープされてしまう。
+`glanty/core` knows nothing about JSON and carries a tool's JSON Schema as a
+**string**. To put that schema into a real protocol (a Chat Completions request
+body, an MCP `inputSchema`) it has to be parsed into a tree and written back
+out. Embedding the string as is would escape it as a string literal.
 
-この変換は Chat Completions 固有ではないので、ここに隔離している。
-依存は `gleam_stdlib` と `gleam_json` だけ。`glanty` にも
-`glanty_llm` にも依存しない。
+That conversion is not specific to Chat Completions, so it lives here on its
+own. It depends only on `gleam_stdlib` and `gleam_json`, and on neither
+`glanty` nor `glanty_llm`.
+
+## 🚀 How to use
 
 ```
-parse(string)  -> Result(Value, string)   JSON 文字列を木へ
-to_json(Value) -> json.Json               木を JSON へ（エスケープしない）
-to_string(Value) -> string                木を JSON 文字列へ
-is_json(string) -> bool                   有無。途中で切れた tool call の判定に
-describe(DecodeError) -> string           失敗を 1 行に
+parse(string)  -> Result(Value, string)   JSON string to a tree
+to_json(Value) -> json.Json               tree to JSON (no escaping)
+to_string(Value) -> string                tree to a JSON string
+is_json(string) -> bool                   whether it parses; used to spot truncated tool calls
+describe(DecodeError) -> string           a failure on one line
 ```
 
-## 値
+## Values
 
 ```gleam
 pub type Value {
@@ -35,10 +37,11 @@ pub type Value {
 }
 ```
 
-`Object` のキー順は保たれない（内部が Dict なので）。JSON のオブジェクトは
-順序を持たないので害はないが、テストでは値の比較かキー検索で読むこと。
+`Object` does not preserve key order (it is a Dict internally). JSON objects
+are unordered, so this is harmless, but tests should compare values or look up
+keys rather than rely on order.
 
-## Development
+## ⛏️ Development
 
 ```sh
 gleam test --target erlang
