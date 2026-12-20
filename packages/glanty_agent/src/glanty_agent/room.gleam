@@ -1052,6 +1052,7 @@ fn agent_from_environment(
       history: fn(conversation) {
         history.jsonl_named(directory, history_key(shared, conversation))
       },
+      memory: fn(_conversation) { directory },
       prompt: prompt <> "\n\n" <> introduction(name, others),
       max_failures: 5,
     ),

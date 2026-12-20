@@ -178,6 +178,9 @@ first and node stays alive until `fetch` resolves.
 | `glanty_agent` | Assembly, CLI, interactive loop |
 | `glanty_agent/history` | The `HistoryStore` abstract type and the Storail implementation |
 | `glanty_agent/compaction` | Pure token estimation, turn boundary selection, context projection |
+| `glanty_agent/memory` | Editable memory (CLM): pure operations and projection across conversation, workspace and user scopes |
+| `glanty_agent/memory_store` | Append-only operation log for the editable memory |
+| `glanty_agent/memory_tools` | The `memory.*` tools the model uses to read and edit its own memory |
 | `glanty_agent/system_prompt` | The `SystemPromptSource` abstract type and string, file and environment implementations |
 | `glanty_agent/settings` | Reading environment variables. Parsing is split into pure functions and tested |
 | `glanty_agent/task` | Unattended runs (`GLANTY_TASK`): only the answer on stdout, exit codes, Telegram notifications |
@@ -250,6 +253,7 @@ Terminal conversations and `GLANTY_TASK` runs use only the built-in tools.
 | `GLANTY_CONTEXT_WINDOW` | 128000 | The model's context length, used to decide when to summarize |
 | `GLANTY_COMPACTION_RESERVE_TOKENS` | 16384 | Room kept for the next response |
 | `GLANTY_COMPACTION_KEEP_RECENT_TOKENS` | 20000 | Roughly how much recent history to keep unsummarized |
+| `GLANTY_MEMORY` | — | Set to any value to turn on the editable memory: the `memory.*` tools and their projection into the prompt |
 | `GLANTY_SCRATCH` / `TMPDIR` | — | Not read. The per-run scratch directory `run_shell` passes to commands (see above) |
 | `GLANTY_WATCH_BRIEF` | — | A file of instructions added to every run started by watch. If `.glanty/watch-brief.md` exists in the working directory, it is appended after this one as "this wins on conflict" |
 

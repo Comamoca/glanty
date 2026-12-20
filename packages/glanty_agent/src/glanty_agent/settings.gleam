@@ -27,6 +27,10 @@ pub type Settings {
     sub_max_turns: Int,
     trace: Bool,
     compaction: core.CompactionConfig,
+    /// Whether the editable memory (the `memory.*` tools and their projection
+    /// into the prompt) is on. Off by default, so a run that does not ask for
+    /// it behaves exactly as before.
+    memory_enabled: Bool,
   )
 }
 
@@ -117,6 +121,7 @@ pub fn from_lookup(getenv: fn(String) -> String) -> Result(Settings, String) {
         20_000,
       ),
     ),
+    memory_enabled: getenv("GLANTY_MEMORY") != "",
   ))
 }
 

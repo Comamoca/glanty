@@ -128,3 +128,44 @@ pub type CompactionRequest {
     tokens_before: Int,
   )
 }
+
+/// Which lifetime a piece of memory belongs to.
+///
+/// Memory is scoped so that knowledge lives as long as the thing it describes:
+/// a conversation's working notes die with the conversation, a workspace's
+/// decisions live as long as the directory, and a user's preferences outlive
+/// every conversation. The three scopes are layered, not exclusive: a turn can
+/// read and write all of them, and the projection shows each under its own
+/// heading.
+pub type MemoryScope {
+  /// One conversation. Cleared with `/new`, like the conversation itself.
+  Conversation(String)
+  /// One workspace (a directory). Shared by every conversation working in it.
+  Workspace(String)
+  /// One user (a platform sender id). Outlives conversations and workspaces.
+  User(String)
+}
+
+/// One named piece of memory: a `path` (a slash-separated key such as
+/// `project/architecture.md`) and its `content`. `revision` is a monotonically
+/// increasing number bumped on every write, so a reader can tell whether what
+/// it holds is still current.
+pub type MemoryEntry {
+  MemoryEntry(scope: MemoryScope, path: String, content: String, revision: Int)
+}
+
+/// The editable memory of an agent: a set of named entries across scopes.
+///
+/// This is the "living" memory (CLM): the model reads, writes and deletes
+/// entries through tools, and the result is projected into the context each
+/// turn. It is a projection of the event log, never the event log itself, so
+/// it can be rebuilt from the stored operations and never holds the raw
+/// conversation.
+pub type Memory {
+  Memory(entries: List(MemoryEntry))
+}
+
+/// An empty memory.
+pub fn empty_memory() -> Memory {
+  Memory([])
+}

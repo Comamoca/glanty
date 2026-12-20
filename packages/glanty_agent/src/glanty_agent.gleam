@@ -243,6 +243,7 @@ fn run_terminal(
       // The terminal is a single conversation, and the store was chosen by the
       // caller, so every conversation id maps to it.
       history: fn(_conversation) { store },
+      memory: fn(_conversation) { "" },
       prompt: prompt,
       max_failures: 3,
     )

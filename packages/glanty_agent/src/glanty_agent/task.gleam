@@ -351,6 +351,7 @@ fn drive(
     serve.Options(
       engine: serve.engine(options),
       history: fn(_conversation) { store },
+      memory: fn(_conversation) { "" },
       prompt: prompt <> "\n\n" <> unattended_rule,
       max_failures: 1,
     ),

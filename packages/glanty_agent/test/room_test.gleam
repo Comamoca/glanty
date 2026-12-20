@@ -124,6 +124,7 @@ fn engine(model: runtime.Model, tools: List(runtime.Tool)) -> serve.Engine {
       reserve_tokens: 0,
       keep_recent_tokens: 1_000_000,
     ),
+    memory_enabled: False,
   )
 }
 
@@ -146,6 +147,7 @@ fn agent(
           save: fn(_session) { Ok(Nil) },
         )
       },
+      memory: fn(_conversation) { "" },
       prompt: "you are " <> name,
       max_failures: 1,
     ),

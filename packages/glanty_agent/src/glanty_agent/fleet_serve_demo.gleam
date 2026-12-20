@@ -187,8 +187,10 @@ fn options(agent: String, child: String) -> serve.Options {
         reserve_tokens: 0,
         keep_recent_tokens: 1_000_000,
       ),
+      memory_enabled: False,
     ),
     history: fn(_conversation) { in_memory() },
+    memory: fn(_conversation) { "" },
     prompt: "You are " <> agent,
     max_failures: 1,
   )

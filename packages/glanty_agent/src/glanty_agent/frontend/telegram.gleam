@@ -1275,6 +1275,7 @@ fn serve_with(
       history: fn(conversation) {
         history.jsonl_named(directory, conversation.id)
       },
+      memory: fn(_conversation) { directory },
       prompt: prompt,
       max_failures: 5,
     ),

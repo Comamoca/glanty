@@ -270,6 +270,7 @@ fn engine(model: runtime.Model, tools: List(runtime.Tool)) -> serve.Engine {
       reserve_tokens: 0,
       keep_recent_tokens: 1_000_000,
     ),
+    memory_enabled: False,
   )
 }
 
@@ -315,6 +316,7 @@ fn options(
   serve.Options(
     engine: engine(model, tools),
     history: fn(_conversation) { keep },
+    memory: fn(_conversation) { "" },
     prompt: "you are a test",
     max_failures: 1,
   )

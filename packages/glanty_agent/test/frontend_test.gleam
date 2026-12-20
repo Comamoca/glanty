@@ -152,6 +152,7 @@ fn stub_engine_delegating(
       reserve_tokens: 0,
       keep_recent_tokens: 1_000_000,
     ),
+    memory_enabled: False,
   )
 }
 
@@ -588,6 +589,7 @@ pub fn a_turn_is_journaled_while_it_runs_and_stored_once_it_ends_test() {
     serve.Options(
       engine: stub_engine(model, [sum_tool()]),
       history: fn(_conversation) { history.jsonl_store(directory) },
+      memory: fn(_conversation) { "" },
       prompt: "you are a test",
       max_failures: 1,
     ),

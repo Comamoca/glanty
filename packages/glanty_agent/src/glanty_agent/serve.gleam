@@ -45,6 +45,9 @@ import glanty_agent/history.{type HistoryStore}
 import glanty_agent/history_search
 import glanty_agent/jobs
 import glanty_agent/keeper.{type Keeper} as keepers
+import glanty_agent/memory
+import glanty_agent/memory_store
+import glanty_agent/memory_tools
 import glanty_agent/overlap
 import glanty_agent/pause
 import glanty_agent/pool
@@ -106,6 +109,9 @@ pub type Engine {
     driver: Driver,
     max_turns: Int,
     compaction: core.CompactionConfig,
+    /// Whether the editable memory is on for this engine. When off, no
+    /// `memory.*` tools are added and no memory is projected into the prompt.
+    memory_enabled: Bool,
   )
 }
 
@@ -113,10 +119,15 @@ pub type Engine {
 ///
 /// `history` is a factory rather than a store, because a frontend can serve
 /// many conversations at once and each of them keeps its own transcript.
+/// `memory` is the same for the editable memory: a factory that returns the
+/// storage directory for one conversation's memory, so each conversation keeps
+/// its own. The scopes a turn may touch are decided per turn from the
+/// conversation and the sender, so the store itself is built in `with_memory`.
 pub type Options {
   Options(
     engine: Engine,
     history: fn(Conversation) -> HistoryStore,
+    memory: fn(Conversation) -> String,
     prompt: String,
     /// How many consecutive input failures to tolerate before giving up. A
     /// network blip during a long poll should not end the process; a revoked
@@ -144,6 +155,7 @@ pub fn engine_in(settings: Settings, root: String) -> Engine {
     driver: synchronous,
     max_turns: settings.max_turns,
     compaction: settings.compaction,
+    memory_enabled: settings.memory_enabled,
   )
 }
 
@@ -980,7 +992,13 @@ fn advance(served: Served(state), id: Int, turn: Turn) -> Nil {
     }
   })
   // The tools and the prompt belong to this turn, not to the agent: who started
-  // it decides both.
+  // it decides both. The memory tools are added before `tools_for`, so a hook
+  // that limits a turn's tools can also take the memory tools away, exactly as
+  // it can take any other tool.
+  let with_memory_tools = case served.options.engine.memory_enabled {
+    True -> memory_tools_for(served.options, conversation, incoming)
+    False -> []
+  }
   let options =
     Options(
       ..served.options,
@@ -990,7 +1008,10 @@ fn advance(served: Served(state), id: Int, turn: Turn) -> Nil {
         |> with_unasked(turn.unasked),
       engine: Engine(
         ..served.options.engine,
-        tools: served.hooks.tools_for(incoming, served.options.engine.tools)
+        tools: served.hooks.tools_for(
+            incoming,
+            list.append(served.options.engine.tools, with_memory_tools),
+          )
           |> list.map(instrumented(_, incoming.conversation)),
       ),
     )
@@ -1002,6 +1023,10 @@ fn advance(served: Served(state), id: Int, turn: Turn) -> Nil {
       frontend.notify(conversation, Problem("compaction failed: " <> reason))
     Ok(prepared) -> {
       let options = with_history_search(options, conversation, start, prepared)
+      let options = case served.options.engine.memory_enabled {
+        True -> with_memory(options, conversation, incoming)
+        False -> options
+      }
       let input =
         compaction.project(prepared, settings.with_contract(options.prompt))
       // What the turn has produced goes to a journal of its own as it goes, not
@@ -1272,6 +1297,95 @@ fn with_history_search(
         ),
       )
     }
+  }
+}
+
+/// Give the turn its editable memory: read it and put its projection into the
+/// prompt. The `memory.*` tools themselves are added earlier, before
+/// `tools_for`, by `memory_tools_for`, so a hook can take them away.
+///
+/// The memory is read fresh each turn, so a turn sees what earlier turns
+/// stored, and its own edits are appended to the store as they happen.
+fn with_memory(
+  options: Options,
+  conversation: Conversation,
+  incoming: Incoming,
+) -> Options {
+  let scopes = memory_scopes(conversation, incoming)
+  let store = case options.memory(conversation) {
+    "" -> memory_store.ephemeral()
+    directory -> memory_store.combined(directory, scopes)
+  }
+  let loaded = case store.load() {
+    Ok(memory) -> memory
+    Error(_) -> core.empty_memory()
+  }
+  let projection = memory.project(loaded)
+  Options(..options, prompt: case projection {
+    "" -> options.prompt
+    _ -> options.prompt <> "\n\n# Memory\n" <> projection
+  })
+}
+
+/// The `memory.*` tools for one turn, built before `tools_for` so a hook can
+/// filter them like any other tool. The store is built from the same scopes
+/// `with_memory` reads, so a write goes to the same place a later turn reads.
+fn memory_tools_for(
+  options: Options,
+  conversation: Conversation,
+  incoming: Incoming,
+) -> List(runtime.Tool) {
+  let scopes = memory_scopes(conversation, incoming)
+  let default = memory.default_scope(conversation.id)
+  let store = case options.memory(conversation) {
+    "" -> memory_store.ephemeral()
+    directory -> memory_store.combined(directory, scopes)
+  }
+  let loaded = case store.load() {
+    Ok(memory) -> memory
+    Error(_) -> core.empty_memory()
+  }
+  let resolve = fn(name) { resolve_scope(name, scopes) }
+  memory_tools.tools(loaded, scopes, default, store, resolve)
+}
+
+/// The scopes a turn may read and write: the conversation, the workspace, and
+/// the user who sent the message when there is one.
+fn memory_scopes(
+  conversation: Conversation,
+  incoming: Incoming,
+) -> List(core.MemoryScope) {
+  let base = [
+    core.Conversation(conversation.id),
+    core.Workspace(workspace.current),
+  ]
+  case incoming.sender.origin {
+    frontend.Human ->
+      case incoming.sender.id {
+        "" -> base
+        id -> list.append(base, [core.User(id)])
+      }
+    _ -> base
+  }
+}
+
+/// Resolve a scope name the model wrote to the concrete scope of this turn.
+fn resolve_scope(
+  name: String,
+  scopes: List(core.MemoryScope),
+) -> Option(core.MemoryScope) {
+  case
+    list.find(scopes, fn(scope) {
+      case name, scope {
+        "conversation", core.Conversation(_) -> True
+        "workspace", core.Workspace(_) -> True
+        "user", core.User(_) -> True
+        _, _ -> False
+      }
+    })
+  {
+    Ok(scope) -> Some(scope)
+    Error(Nil) -> None
   }
 }
 

@@ -256,6 +256,7 @@ fn test_settings() -> settings.Settings {
       reserve_tokens: 100,
       keep_recent_tokens: 100,
     ),
+    memory_enabled: False,
   )
 }
 

@@ -140,12 +140,14 @@ fn serve_once(session: core.Session, model: runtime.Model) -> Nil {
         reserve_tokens: 0,
         keep_recent_tokens: 1_000_000,
       ),
+      memory_enabled: False,
     )
   let keep = history.whole(load: fn() { Ok(session) }, save: fn(_) { Ok(Nil) })
   let options =
     serve.Options(
       engine: engine,
       history: fn(_conversation) { keep },
+      memory: fn(_conversation) { "" },
       prompt: "you are a test",
       max_failures: 1,
     )
