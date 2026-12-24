@@ -203,6 +203,8 @@ gleam run -- --describe        # reads the config only; does not connect to MCP 
 gleam run -- --describe --mcp  # also connects to MCP servers to check they answer
 ```
 
+Nango Proxy is enabled by an explicit allow-list in `.glanty/nango.json` and the `NANGO_API_KEY` environment variable. `GLANTY_NANGO_CONFIG` can point at another file. Keep the key out of the JSON; pass it through a protected systemd `EnvironmentFile`. The required scope is `environment:proxy`. The `nango_proxy_request` tool supports GET, POST, PUT, PATCH and DELETE only for configured aliases; confirm consequential changes before sending them. Placeholder IDs containing `REPLACE_WITH` disable the configuration.
+
 It shows the version (on Erlang, the `.app` vsn and a build id made from the
 MD5 of every glanty `.beam`), the tool names shown to the model, whether each
 optional tool group (status snapshot, nitter, spotify, spotify playback, gws,
@@ -249,6 +251,8 @@ Terminal conversations and `GLANTY_TASK` runs use only the built-in tools.
 | `GLANTY_SYSTEM_PROMPT` | built-in prompt | Used only without an identity; ignored with a warning otherwise |
 | `GLANTY_SYSTEM_PROMPT_FILE` | — | Same, as a UTF-8 file (only without an identity) |
 | `GLANTY_TRACE` | — | Trace every call (synchronous driver only) |
+| `NANGO_API_KEY` | — | Optional Nango Proxy Environment API key (`environment:proxy` scope) |
+| `GLANTY_NANGO_CONFIG` | `.glanty/nango.json` | Nango Proxy connection allow-list |
 | `GLANTY_HISTORY_DIR` | `.glanty` | Where Storail stores data |
 | `GLANTY_CONTEXT_WINDOW` | 128000 | The model's context length, used to decide when to summarize |
 | `GLANTY_COMPACTION_RESERVE_TOKENS` | 16384 | Room kept for the next response |

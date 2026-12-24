@@ -10,6 +10,7 @@ import glanty/runtime
 import glanty_agent/background
 import glanty_agent/connector_tools
 import glanty_agent/mcp
+import glanty_agent/nango_tools
 @target(erlang)
 import glanty_agent/schedule
 import glanty_agent/service_tools
@@ -55,9 +56,18 @@ pub fn all_with_mcp() -> #(List(runtime.Tool), List(String)) {
   let #(from_mcp, warnings) = mcp.tools()
   let #(from_connectors, connector_warnings) = connector_tools.tools()
   let #(from_services, service_warnings) = service_tools.tools()
+  let #(from_nango, nango_warnings) = nango_tools.tools()
   #(
-    list.append(all(), list.flatten([from_connectors, from_services, from_mcp])),
-    list.flatten([warnings, connector_warnings, service_warnings]),
+    list.append(
+      all(),
+      list.flatten([from_connectors, from_services, from_nango, from_mcp]),
+    ),
+    list.flatten([
+      warnings,
+      connector_warnings,
+      service_warnings,
+      nango_warnings,
+    ]),
   )
 }
 
@@ -371,12 +381,13 @@ pub fn refreshed(
 ) -> #(List(runtime.Tool), List(String)) {
   let #(from_connectors, connector_warnings) = connector_tools.tools()
   let #(from_services, service_warnings) = service_tools.tools()
+  let #(from_nango, nango_warnings) = nango_tools.tools()
   #(
     replace_named(
       with_fresh_scratch(base, workspace.current),
-      list.append(from_connectors, from_services),
+      list.flatten([from_connectors, from_services, from_nango]),
     ),
-    list.append(connector_warnings, service_warnings),
+    list.flatten([connector_warnings, service_warnings, nango_warnings]),
   )
 }
 

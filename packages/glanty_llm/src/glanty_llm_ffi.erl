@@ -159,6 +159,7 @@ start_profile() ->
 
 method(<<"POST">>) -> post;
 method(<<"PUT">>) -> put;
+method(<<"PATCH">>) -> patch;
 method(<<"DELETE">>) -> delete;
 method(_) -> get.
 

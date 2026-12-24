@@ -14,11 +14,15 @@
 //// Everything that decides what to print is a pure function over what was
 //// read, so the tests drive it without a disk.
 
+@target(erlang)
+import glanty/runtime
 import glanty_agent/connector_tools.{
   type Loaded, Absent, Invalid, Loaded, Missing, Unreadable,
 }
 @target(erlang)
 import glanty_agent/mcp
+@target(erlang)
+import glanty_agent/nango_tools
 import glanty_agent/service_tools
 @target(erlang)
 import glanty_agent/tools
@@ -240,6 +244,29 @@ pub fn mcp_groups(found: Mcp) -> List(Group) {
   }
 }
 
+@target(erlang)
+fn nango_groups(
+  tools: List(runtime.Tool),
+  warnings: List(String),
+) -> List(Group) {
+  let names = list.map(tools, fn(tool) { tool.definition.name })
+  case names {
+    [] -> [
+      Group(
+        "Nango REST proxy",
+        [],
+        Off(case warnings {
+          [warning, ..] -> warning
+          [] ->
+            "no Nango proxy connections configured in "
+            <> nango_tools.config_path()
+        }),
+      ),
+    ]
+    _ -> [Group("Nango REST proxy", names, On)]
+  }
+}
+
 type Names {
   Names(
     snapshot: List(String),
@@ -392,6 +419,7 @@ fn gather(probe: Bool) -> Report {
   }
   let #(from_connectors, connector_warnings) = connector_tools.tools()
   let #(from_services, service_warnings) = service_tools.tools()
+  let #(from_nango, nango_warnings) = nango_tools.tools()
   let found = mcp_found(probe)
   let #(from_mcp, mcp_warnings) = case found {
     McpProbed(tools:, warnings:, ..) -> #(tools, warnings)
@@ -407,22 +435,38 @@ fn gather(probe: Bool) -> Report {
       builtin,
       list.map(from_connectors, fn(t) { t.definition.name }),
       list.map(from_services, fn(t) { t.definition.name }),
+      list.map(from_nango, fn(t) { t.definition.name }),
       from_mcp,
     ]),
     builtin: builtin,
-    groups: list.append(connector_groups(loaded, gws_found), mcp_groups(found)),
+    groups: list.append(
+      list.append(
+        connector_groups(loaded, gws_found),
+        nango_groups(from_nango, nango_warnings),
+      ),
+      mcp_groups(found),
+    ),
     files: [
       file_state(loaded),
       #(mcp.config_path(), case simplifile.is_file(mcp.config_path()) {
         Ok(True) -> "present"
         _ -> "absent"
       }),
+      #(
+        nango_tools.config_path(),
+        case simplifile.is_file(nango_tools.config_path()) {
+          Ok(True) -> "present"
+          _ -> "absent"
+        },
+      ),
     ],
     variables: list.map(
       list.append(
         [
           connector_tools.config_variable,
           "GLANTY_MCP_CONFIG",
+          nango_tools.config_variable,
+          "NANGO_API_KEY",
           "GLANTY_PROVIDERS_CONFIG",
           "GLANTY_WATCH",
           "GLANTY_TASK",
@@ -434,6 +478,7 @@ fn gather(probe: Bool) -> Report {
     warnings: list.flatten([
       connector_warnings,
       service_warnings,
+      nango_warnings,
       mcp_warnings,
     ]),
   )
