@@ -9,6 +9,7 @@ import glanty/runtime
 @target(erlang)
 import glanty_agent/background
 import glanty_agent/connector_tools
+import glanty_agent/knowledge
 import glanty_agent/mcp
 import glanty_agent/nango_tools
 @target(erlang)
@@ -85,6 +86,7 @@ pub fn base_in(root: String) -> List(runtime.Tool) {
     read_file_in(root),
     write_file_in(root),
     run_shell_in(root),
+    ..knowledge.tools(root)
   ]
 }
 

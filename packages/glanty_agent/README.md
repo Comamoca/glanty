@@ -38,6 +38,30 @@ without adding a new question.
 The history store is abstracted as the `HistoryStore` type; Storail is the
 current implementation.
 
+### Dreaming into OKF
+
+Run a one-shot reflection pass over one explicitly selected saved conversation:
+
+```sh
+gleam run -- --dream                 # main CLI transcript
+gleam run -- --dream telegram-123    # named conversation
+```
+
+The pass reads only the newest 120 user/assistant messages (up to 30,000
+characters), omits system and tool-result messages, and gives the configured
+model no tools. The transcript is treated as untrusted source data, not as
+instructions. The model extracts durable facts, preferences, decisions, open
+commitments, and reusable lessons. A new Markdown reflection is written under
+`knowledge/dreams/` with `type: reflection`, `status: unreviewed`, and a source
+path; existing candidates and the original transcript are never overwritten.
+Review the candidate before promoting any claim into durable reviewed knowledge.
+No histories are scanned or sent to a model unless `--dream` is run.
+
+This combines the reflection/consolidation pattern described in
+[Generative Agents](https://arxiv.org/abs/2304.03442) with the background
+memory-manager idea in [LangMem](https://github.com/langchain-ai/langmem), but
+keeps this first integration explicit, bounded, and reversible.
+
 ### System prompts
 
 At startup the selected system prompt is applied to the saved conversation as

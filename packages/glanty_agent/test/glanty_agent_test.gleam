@@ -92,7 +92,8 @@ pub fn background_tool_rejects_unknown_tools_test() {
   assert start.run("{\"tool\":\"missing\",\"arguments\":{}}")
     == Error(core.InvalidArguments(
       "unknown tool: missing; available tools: "
-      <> "sum, word_count, list_files, read_file, write_file, run_shell",
+      <> "sum, word_count, list_files, read_file, write_file, run_shell, "
+      <> "knowledge_index, knowledge_find, knowledge_read",
     ))
 }
 

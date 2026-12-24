@@ -26,6 +26,7 @@ import glanty_agent/background
 @target(javascript)
 import glanty_agent/compaction
 import glanty_agent/describe
+import glanty_agent/dreaming
 @target(erlang)
 import glanty_agent/frontend/cli
 import glanty_agent/history.{type HistoryStore}
@@ -155,12 +156,15 @@ fn end_stream(shown: Bool) -> Nil {
 ///
 /// `--describe` as the first argument prints the version, the tools on offer
 /// and why each optional group is on or off, then stops: see
-/// `glanty_agent/describe`. `--describe --mcp` also connects to the MCP
-/// servers to see whether they answer.
+/// `glanty_agent/describe`. `--dream [conversation]` reflects over one saved
+/// transcript and writes a new unreviewed OKF candidate under
+/// `knowledge/dreams/` without changing the source conversation.
 pub fn main() -> Nil {
   case host.argv() {
     ["--describe"] -> describe.main(False)
     ["--describe", "--mcp"] | ["--mcp", "--describe"] -> describe.main(True)
+    ["--dream"] -> dreaming.main("main")
+    ["--dream", conversation] -> dreaming.main(conversation)
     _ ->
       case settings.task_from_environment() {
         Some(job) -> run_task(job)
